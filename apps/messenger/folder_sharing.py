@@ -180,10 +180,10 @@ def shared_folder(request, token):
     with transaction.atomic():
         # Serialize folder writes for both accounts, in deterministic order.
         user_ids = sorted({source.owner_id, request.user.pk})
-        if list(active_users().select_for_update().filter(pk__in=user_ids).order_by("pk")
+        if list(active_users().select_for_update(no_key=True).filter(pk__in=user_ids).order_by("pk")
                 .values_list("pk", flat=True)) != user_ids:
             raise Http404
-        source = get_object_or_404(source_folders().select_for_update(), pk=source.pk, share_token=token)
+        source = get_object_or_404(ChatFolder.objects.select_for_update(), pk=source.pk, share_token=token)
         rows = list(ChatFolder.objects.select_for_update().filter(owner=request.user))
         installed = next((row for row in rows if row.imported_source_id == source.pk), None)
         if installed and action == "import":

@@ -926,6 +926,26 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.assertEqual(folder.shared_chat_ids,[self.group.pk])
         self.page.get_by_role("link",name="Предпросмотр",exact=True).click()
         self.expect(self.page.locator("h1")).to_have_text("Shared folder")
+        from django.test import Client
+        recipient=Client()
+        recipient.force_login(self.other)
+        peer_context=self.browser.new_context(viewport={"width":390,"height":844},locale="ru-RU")
+        self.addCleanup(peer_context.close)
+        peer_context.add_cookies([{
+            "name":settings.SESSION_COOKIE_NAME,
+            "value":recipient.cookies[settings.SESSION_COOKIE_NAME].value,
+            "url":self.live_server_url,
+        }])
+        peer_page=peer_context.new_page()
+        peer_page.set_default_timeout(8000)
+        peer_page.on("pageerror",lambda error:self.errors.append(str(error)))
+        peer_page.goto(self.live_server_url+reverse("messenger:shared_folder",args=[folder.share_token]),wait_until="domcontentloaded")
+        self.expect(peer_page.get_by_role("checkbox",name="Public folder group",exact=False)).to_be_checked()
+        peer_page.get_by_role("button",name="Добавить папку и вступить").click()
+        imported=ChatFolder.objects.get(owner=self.other,imported_source_id=folder.pk)
+        self.expect(peer_page).to_have_url(re.compile(r"\?folder="+str(imported.pk)+r"$"))
+        self.assertEqual(imported.included_chat_ids,[self.group.pk])
+        self.assertTrue(ChatParticipant.objects.filter(chat=self.group,user=self.other).exists())
         self.page.get_by_role("link",name="Управлять ссылкой").click()
         self.page.get_by_role("button",name="Отозвать ссылку").click()
         self.hidden("#folderShareUrl")
