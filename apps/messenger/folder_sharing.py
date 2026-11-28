@@ -134,8 +134,11 @@ def imported_folder(source, user):
 def import_page(request, source, *, error="", status=200):
     own = source.owner_id == request.user.pk
     installed = imported_folder(source, request.user)
+    items = shared_items(source, request.user)
+    for chat in items:
+        chat.in_folder = bool(installed and chat.joined and chat.pk in installed.included_chat_ids and chat.pk not in installed.excluded_chat_ids)
     return safe_page(request, "messenger/shared_folder.html", {
-        "source": source, "items": shared_items(source, request.user),
+        "source": source, "items": items, "has_updates": any(not chat.in_folder for chat in items),
         "own": own, "installed": installed, "error": error,
     }, status)
 
@@ -165,7 +168,8 @@ def shared_folder(request, token):
         return import_page(request, source)
     if request.POST.get("account_id") != str(request.user.pk):
         return import_page(request, source, error="Аккаунт изменился. Откройте ссылку заново.", status=409)
-    if request.POST.get("action") != "import":
+    action = request.POST.get("action")
+    if action not in {"import", "update"}:
         return import_page(request, source, error="Неизвестное действие.", status=400)
     if source.owner_id == request.user.pk:
         return redirect(reverse("messenger:home") + "?folder=" + str(source.pk))
@@ -182,9 +186,11 @@ def shared_folder(request, token):
         source = get_object_or_404(source_folders().select_for_update(), pk=source.pk, share_token=token)
         rows = list(ChatFolder.objects.select_for_update().filter(owner=request.user))
         installed = next((row for row in rows if row.imported_source_id == source.pk), None)
-        if installed:
+        if installed and action == "import":
             return redirect(reverse("messenger:home") + "?folder=" + str(installed.pk))
-        if len(rows) >= MAX_FOLDERS:
+        if not installed and action == "update":
+            return import_page(request, source, error="Сначала импортируйте папку.", status=409)
+        if not installed and len(rows) >= MAX_FOLDERS:
             return import_page(request, source, error="Достигнут лимит в 20 папок.", status=400)
         if not set(ids).issubset(set(source.shared_chat_ids)):
             return import_page(request, source, error="Список сообществ изменился.", status=409)
@@ -193,10 +199,20 @@ def shared_folder(request, token):
         allowed = {chat.pk for chat in shared_items(source, request.user)}
         if not set(ids).issubset(allowed) or len(locked) != len(ids):
             return import_page(request, source, error="Одно из сообществ больше недоступно. Проверьте выбор.", status=409)
+        included = list(dict.fromkeys([*(installed.included_chat_ids if installed else []), *ids]))
+        if len(included) > MAX_CHATS:
+            return import_page(request, source, error="В папке не может быть больше 200 явных включений.", status=400)
         for chat in locked:
             join_public_membership(chat, request.user, Source.FOLDER)
-        folder = ChatFolder.objects.create(
-            owner=request.user, name=copy_name(rows, source.shared_name), position=len(rows),
-            included_chat_ids=ids, imported_source_id=source.pk,
-        )
+        if installed:
+            installed.included_chat_ids = included
+            installed.excluded_chat_ids = [pk for pk in installed.excluded_chat_ids if pk not in ids]
+            installed.revision += 1
+            installed.save(update_fields=["included_chat_ids", "excluded_chat_ids", "revision"])
+            folder = installed
+        else:
+            folder = ChatFolder.objects.create(
+                owner=request.user, name=copy_name(rows, source.shared_name), position=len(rows),
+                included_chat_ids=included, imported_source_id=source.pk,
+            )
     return redirect(reverse("messenger:home") + "?folder=" + str(folder.pk))

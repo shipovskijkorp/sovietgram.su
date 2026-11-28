@@ -905,6 +905,33 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#chatFoldersClose")
         self.hidden("#chatFoldersDialog")
 
+    def test_shared_folder_link_management(self):
+        from .models import ChatFolder
+
+        self.group.title="Public folder group"
+        self.group.username="browser_folder_group"
+        self.group.save()
+        folder=ChatFolder.objects.create(owner=self.owner,name="Shared folder",
+            included_chat_ids=[self.group.pk,self.direct.pk])
+        self.go(query="?manage_folders=1")
+        self.visible("#chatFoldersDialog")
+        card=self.page.locator(".folder-card").filter(has_text="Shared folder")
+        card.get_by_role("button",name="Поделиться",exact=True).click()
+        self.page.get_by_role("checkbox",name="Public folder group",exact=False).check()
+        self.expect(self.page.locator('input[name="chat_ids"]')).to_have_count(1)
+        self.page.get_by_role("button",name="Создать ссылку",exact=True).click()
+        self.visible("#folderShareUrl")
+        folder.refresh_from_db()
+        self.assertIsNotNone(folder.share_token)
+        self.assertEqual(folder.shared_chat_ids,[self.group.pk])
+        self.page.get_by_role("link",name="Предпросмотр",exact=True).click()
+        self.expect(self.page.locator("h1")).to_have_text("Shared folder")
+        self.page.get_by_role("link",name="Управлять ссылкой").click()
+        self.page.get_by_role("button",name="Отозвать ссылку").click()
+        self.hidden("#folderShareUrl")
+        folder.refresh_from_db()
+        self.assertIsNone(folder.share_token)
+
     def test_photo_editor_and_media_spoiler_from_real_controls(self):
         from PIL import Image
 
