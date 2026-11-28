@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Общая папка — Sovietgram{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/folder-sharing.css' %}?v={{ static_version }}">{% endblock %}
+{% block content %}
+<main class="auth-shell folder-share-shell"><section class="auth-card auth-card--wide folder-share-page">
+  <a class="auth-brand" href="{% url 'messenger:home' %}"><span class="brand__mark">★</span><span>SOVIETGRAM</span></a>
+  <div class="auth-heading"><p class="eyebrow">Общая папка чатов</p><h1>{{ source.shared_name }}</h1><p>Выберите публичные группы и каналы для вашей копии папки.</p></div>
+  {% if error %}<p role="alert" class="form-alert">{{ error }}</p>{% endif %}
+  {% if own %}<p class="micro-copy">Это ваша ссылка. Получатели смогут выбрать из перечисленных сообществ.</p>{% elif installed %}<p class="micro-copy">Вы уже импортировали эту папку. Ваша копия независима от оригинала.</p>{% else %}<p class="micro-copy">После подтверждения вы вступите в выбранные сообщества, в которых ещё не состоите. Папка не переносит чужую переписку или настройки. Уже существующие чаты и история не изменяются.</p>{% endif %}
+  <form method="post" class="folder-share-form">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}">
+    <div class="folder-share-items">
+      {% for chat in items %}<label class="folder-share-item">{% if not own and not installed %}<input type="checkbox" name="chat_ids" value="{{ chat.pk }}" checked>{% endif %}<span><strong>{{ chat.title|default:chat.username }}</strong><small>@{{ chat.username }} · {% if chat.type == 'channel' %}Канал{% else %}Группа{% endif %}{% if chat.joined %} · Уже в чате{% else %} · Вступление{% endif %}</small></span></label>
+      {% empty %}<p class="micro-copy">Нет доступных сообществ. Возможно, часть из них стала приватной или недоступна вам.</p>{% endfor %}
+    </div>
+    {% if own %}<a class="primary-button" href="{% url 'messenger:folder_share_manage' source.pk %}">Управлять ссылкой</a>{% elif installed %}<a class="primary-button" href="{% url 'messenger:home' %}?folder={{ installed.pk }}">Открыть мою папку</a>{% else %}<button type="submit" name="action" value="import" class="primary-button"{% if not items %} disabled{% endif %}>Добавить папку и вступить</button>{% endif %}
+  </form>
+  <p class="auth-switch"><a href="{% url 'messenger:home' %}">Вернуться в мессенджер</a></p>
+</section></main>
+{% endblock %}

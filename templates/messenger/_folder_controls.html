@@ -1,4 +1,4 @@
-<dialog id="chatFoldersDialog" class="chat-folders-dialog" data-url="{% url 'messenger:chat_folders' %}" data-account-id="{{ request.user.pk }}" data-home-url="{% url 'messenger:home' %}" aria-labelledby="chatFoldersTitle">
+<dialog id="chatFoldersDialog" class="chat-folders-dialog" data-url="{% url 'messenger:chat_folders' %}" data-account-id="{{ request.user.pk }}" data-home-url="{% url 'messenger:home' %}" data-share-url="{% url 'messenger:folder_share_manage' 0 %}" aria-labelledby="chatFoldersTitle">
   <header><h2 id="chatFoldersTitle">Папки чатов</h2><button type="button" id="chatFoldersClose" aria-label="Закрыть">×</button></header>
   <p id="chatFoldersError" class="folder-error" role="status" hidden></p>
   <section id="chatFoldersListPane">

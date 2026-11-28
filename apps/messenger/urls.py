@@ -1,7 +1,7 @@
 from django.urls import path
 
 from apps.accounts import share_qr
-from . import community_directory, gifs, sticker_discovery
+from . import community_directory, folder_sharing, gifs, sticker_discovery
 
 from . import archive_controls, community_profiles, views, scheduled, notifications, folders, stickers, shared_stickers, link_previews, moderation, discussions
 
@@ -17,6 +17,8 @@ urlpatterns = [
     path("chats/mark-all-read/", views.mark_all_chats_read, name="mark_all_chats_read"),
     path("chats/manage/", archive_controls.chat_list_action, name="chat_list_action"),
     path("chats/folders/", folders.chat_folders, name="chat_folders"),
+    path("chats/folders/<int:folder_id>/share/", folder_sharing.manage_share, name="folder_share_manage"),
+    path("addfolder/<uuid:token>/", folder_sharing.shared_folder, name="shared_folder"),
     path("gifs/", gifs.gif_library, name="gif_library"),
     path("gifs/<int:gif_id>/image/", gifs.gif_image, name="gif_image"),
     path("gifs/<int:gif_id>/thumbnail/", gifs.gif_thumbnail, name="gif_thumbnail"),

@@ -82,7 +82,7 @@
       const up=button("↑",()=>void mutate("move_up",folder));up.title="Переместить выше";
       const down=button("↓",()=>void mutate("move_down",folder));down.title="Переместить ниже";
       up.disabled=index===0;down.disabled=index===folders.length-1;
-      actions.append(open,button("Изменить",()=>openEditor(folder)),up,down,
+      actions.append(open,button("Изменить",()=>openEditor(folder)),button("Поделиться",()=>window.location.assign(dialog.dataset.shareUrl.replace("/0/","/"+folder.id+"/"))),up,down,
         button("Удалить",()=>{if(window.confirm("Удалить папку «"+folder.name+"»? Чаты останутся."))void mutate("delete",folder);},"folder-danger"));
       card.append(heading,detail,actions);list.appendChild(card);
     });

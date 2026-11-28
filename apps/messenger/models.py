@@ -468,6 +468,7 @@ class CommunityMembershipEvent(models.Model):
         MANUAL_ADD = "manual_add", "Добавление администратором"
         PUBLIC = "public", "Публичный адрес"
         DIRECTORY = "directory", "Каталог сообществ"
+        FOLDER = "folder", "Общая папка чатов"
         INVITE = "invite", "Ссылка-приглашение"
         APPROVAL = "approval", "Одобренная заявка"
         LEAVE = "leave", "Самостоятельный выход"
@@ -654,9 +655,14 @@ class ChatFolder(models.Model):
     exclude_muted = models.BooleanField(default=False)
     exclude_read = models.BooleanField(default=False)
     exclude_archived = models.BooleanField(default=False)
+    share_token = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    shared_name = models.CharField(max_length=32, blank=True, default="", editable=False)
+    shared_chat_ids = models.JSONField(default=list, blank=True, editable=False)
+    imported_source_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ("position", "pk")
+        constraints = [models.UniqueConstraint(fields=("owner", "imported_source_id"), name="sg_folder_one_import")]
         indexes = [models.Index(fields=("owner", "position"), name="sg_folder_owner_pos")]
 
 

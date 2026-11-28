@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Поделиться папкой — Sovietgram{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/folder-sharing.css' %}?v={{ static_version }}">{% endblock %}
+{% block content %}
+<main class="auth-shell folder-share-shell"><section class="auth-card auth-card--wide folder-share-page">
+  <a class="auth-brand" href="{% url 'messenger:home' %}?manage_folders=1"><span class="brand__mark">★</span><span>SOVIETGRAM</span></a>
+  <div class="auth-heading"><p class="eyebrow">Папки чатов</p><h1>Поделиться папкой</h1><p>«{{ folder.name }}» — выберите до {{ limit }} публичных групп и каналов.</p></div>
+  {% if error %}<p role="alert" class="form-alert">{{ error }}</p>{% endif %}
+  {% if share_url %}<section class="folder-share-link">
+    <strong>Действующая ссылка · {{ shared_count }} доступных сообществ</strong>
+    <input id="folderShareUrl" aria-label="Ссылка на папку" readonly value="{{ share_url }}">
+    <div class="folder-share-actions"><button type="button" class="storage-secondary" id="folderShareCopy" hidden>Копировать</button><a href="{% url 'messenger:shared_folder' folder.share_token %}">Предпросмотр</a></div>
+    <p id="folderShareCopyStatus" role="status" class="micro-copy"></p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><input type="hidden" name="revision" value="{{ folder.revision }}"><button type="submit" class="storage-secondary" name="action" value="revoke">Отозвать ссылку</button></form>
+  </section>{% endif %}
+  <p class="micro-copy">Передаются только выбранные публичные сообщества и название папки. Личные чаты, приватные группы, приглашения, исключения и фильтры не передаются. Получатель сам выбирает, в какие сообщества вступить. Создание новой ссылки отзывает старую.</p>
+  <form method="post" class="folder-share-form">
+    {% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><input type="hidden" name="revision" value="{{ folder.revision }}">
+    <div class="folder-share-items">
+      {% for chat in available %}<label class="folder-share-item"><input type="checkbox" name="chat_ids" value="{{ chat.pk }}"{% if chat.pk in folder.shared_chat_ids %} checked{% endif %}><span><strong>{{ chat.title|default:chat.username }}</strong><small>@{{ chat.username }} · {% if chat.type == 'channel' %}Канал{% else %}Группа{% endif %}</small></span></label>
+      {% empty %}<p class="micro-copy">В папке нет доступных публичных сообществ.</p>{% endfor %}
+    </div>
+    <button class="primary-button" type="submit" name="action" value="publish"{% if not available %} disabled{% endif %}>{% if share_url %}Создать новую ссылку{% else %}Создать ссылку{% endif %}</button>
+  </form>
+  <p class="auth-switch"><a href="{% url 'messenger:home' %}?manage_folders=1">Вернуться к папкам</a></p>
+</section></main>
+{% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/folder-sharing.js' %}?v={{ static_version }}"></script>{% endblock %}

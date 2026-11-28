@@ -1,0 +1,16 @@
+
+.folder-share-shell{align-items:flex-start;}
+.folder-share-page{width:min(640px,100%);max-width:640px;}
+.folder-share-link{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:12px;}
+.folder-share-link input{min-width:0;width:100%;box-sizing:border-box;padding:9px;color:var(--ink);background:var(--panel-strong);border:1px solid var(--line);border-radius:8px;font:inherit;}
+.folder-share-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.folder-share-actions a{color:var(--red);}
+.folder-share-form,.folder-share-items{display:grid;gap:8px;}
+.folder-share-items{max-height:48dvh;overflow:auto;overscroll-behavior:contain;margin:8px 0;}
+.folder-share-item{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;}
+.folder-share-item input{width:18px;height:18px;accent-color:var(--red);flex:none;}
+.folder-share-item span{min-width:0;overflow-wrap:anywhere;flex:1;}
+.folder-share-item strong,.folder-share-item small{display:block;}
+.folder-share-item small{font-size:12px;color:var(--muted);margin-top:4px;}
+.folder-share-form .primary-button{text-align:center;}
+.folder-share-form .primary-button:disabled{opacity:.5;cursor:default;}

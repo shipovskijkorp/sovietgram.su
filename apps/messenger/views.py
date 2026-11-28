@@ -74,7 +74,7 @@ from .community_permissions import (
     can_pin_messages, has_admin_right, is_banned, member_denials, member_reaction_emojis,
 )
 from .folder_rules import decorate_folder_categories, matching_chats, requested_folder
-from .membership_statistics import Source as MembershipSource, leave_collective, record_membership_event
+from .membership_statistics import Source as MembershipSource, join_public_membership, leave_collective, record_membership_event
 from .markdown import mentioned_usernames, render_message_markdown
 from .models import (
     Chat,
@@ -1610,22 +1610,8 @@ def join_public_chat(request, username, source="public"):
         if is_banned(chat, request.user.pk):
             messages.error(request, "Вы заблокированы в этом сообществе.")
             return redirect("messenger:home")
-        membership, created = ChatParticipant.objects.get_or_create(
-            chat=chat,
-            user=request.user,
-            defaults={
-                "role": ChatParticipant.Role.MEMBER,
-                "can_see_pre_join_history": chat.history_visible_to_new_members,
-            },
-        )
-        if created:
-            record_membership_event(chat, MembershipSource.DIRECTORY if source == "directory" else MembershipSource.PUBLIC)
-        if not created and membership.is_hidden:
-            # Reopening an existing membership is not a new subscription.
-            ChatParticipant.objects.filter(pk=membership.pk).update(is_hidden=False)
-        ChatJoinRequest.objects.filter(chat=chat, user=request.user, status=ChatJoinRequest.Status.PENDING).update(
-            status=ChatJoinRequest.Status.APPROVED, decided_at=timezone.now(),
-        )
+        join_public_membership(chat, request.user,
+                               MembershipSource.DIRECTORY if source == "directory" else MembershipSource.PUBLIC)
     return redirect("messenger:chat", chat_id=chat.pk)
 
 

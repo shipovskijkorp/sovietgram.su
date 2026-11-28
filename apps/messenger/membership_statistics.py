@@ -6,12 +6,12 @@ from django.db.models import Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from .models import Chat, ChatInviteLink, ChatParticipant, CommunityMembershipEvent
+from .models import Chat, ChatInviteLink, ChatJoinRequest, ChatParticipant, CommunityMembershipEvent
 
 Source = CommunityMembershipEvent.Source
 JOIN_SOURCES = (
     Source.CREATED, Source.INITIAL_ADD, Source.MANUAL_ADD, Source.PUBLIC,
-    Source.DIRECTORY, Source.INVITE, Source.APPROVAL,
+    Source.DIRECTORY, Source.FOLDER, Source.INVITE, Source.APPROVAL,
 )
 LEAVE_SOURCES = (Source.LEAVE, Source.REMOVED, Source.BANNED, Source.ACCOUNT_DELETED)
 RETENTION_DAYS = 90
@@ -27,6 +27,23 @@ def record_membership_event(chat, source, *, count=1, invite=None):
     CommunityMembershipEvent.objects.create(
         chat=chat, source=source, count=count, invite_id=invite.pk if invite else None,
     )
+
+
+def join_public_membership(chat, user, source=Source.PUBLIC):
+    """Caller holds a lock on the public chat and has checked bans."""
+    membership, created = ChatParticipant.objects.get_or_create(
+        chat=chat, user=user,
+        defaults={"role": ChatParticipant.Role.MEMBER,
+                  "can_see_pre_join_history": chat.history_visible_to_new_members},
+    )
+    if created:
+        record_membership_event(chat, source)
+    elif membership.is_hidden:
+        ChatParticipant.objects.filter(pk=membership.pk).update(is_hidden=False)
+    ChatJoinRequest.objects.filter(chat=chat, user=user, status=ChatJoinRequest.Status.PENDING).update(
+        status=ChatJoinRequest.Status.APPROVED, decided_at=timezone.now(),
+    )
+    return membership, created
 
 
 @transaction.atomic

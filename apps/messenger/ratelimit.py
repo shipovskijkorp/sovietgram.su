@@ -23,6 +23,8 @@ DEFAULT_RATE_LIMITS = {
     "scheduled_action": {"limit": 60, "window": 60},
     "chat_list_action": {"limit": 60, "window": 60},
     "chat_folders": {"limit": 90, "window": 60},
+    "folder_share_manage": {"limit": 30, "window": 60},
+    "shared_folder": {"limit": 30, "window": 60},
     "sticker_packs": {"limit": 50, "window": 60},
     "sticker_suggestions": {"limit": 90, "window": 60},
     "sticker_catalog": {"limit": 60, "window": 60},
