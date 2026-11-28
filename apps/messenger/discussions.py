@@ -301,7 +301,7 @@ def discussion_action(request, chat_id, message_id):
             if not own_reactions.filter(emoji=emoji).exists():
                 if own_reactions.count() >= MessageReaction.MAX_PER_USER:
                     return error("Не более трёх реакций на комментарий.", 409)
-                own_reactions.create(emoji=emoji)
+                ChannelCommentReaction.objects.create(comment=comment, user=request.user, emoji=emoji)
         else:
             own_reactions.filter(emoji=emoji).delete()
         return response({"ok": True, "id": comment.pk,
