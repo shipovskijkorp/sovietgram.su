@@ -5,6 +5,30 @@
 .directory-query{grid-column:1/-1;}
 .directory-filters label{display:grid;gap:5px;font-size:13px;font-weight:600;}
 .directory-filters input,.directory-filters select{box-sizing:border-box;width:100%;min-width:0;background:var(--panel-strong);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;padding:10px;}
+.directory-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+  color: var(--ink);
+}
+.directory-filters .directory-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 36px;
+  cursor: pointer;
+}
+.directory-select::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
 .directory-results{display:grid;gap:8px;margin:18px 0;}
 .directory-entry{display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;}
 .directory-entry-avatar{width:54px;height:54px;border-radius:50%;background:var(--red);color:white;display:grid;place-items:center;overflow:hidden;font-size:16px;font-weight:700;flex:0 0 54px;}

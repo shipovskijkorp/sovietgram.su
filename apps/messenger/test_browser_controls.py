@@ -196,6 +196,59 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         entry.get_by_role("link",name="Открыть").click()
         self.visible("#messageInput")
 
+    def test_drawer_icons_and_directory_select_spacing(self):
+        for theme, viewport in (
+            ("light", {"width": 1360, "height": 900}),
+            ("dark", {"width": 390, "height": 844}),
+        ):
+            with self.subTest(theme=theme, viewport=viewport):
+                self.owner.theme = theme
+                self.owner.save(update_fields=["theme"])
+                self.page.set_viewport_size(viewport)
+                self.go()
+                self.click("#profileMenuButton")
+                nav = self.page.locator("#profileMenu .profile-drawer__nav")
+                self.expect(nav).to_be_visible()
+                rows = nav.locator("a")
+                self.assertEqual(rows.count(), rows.locator(":scope > svg.drawer-menu-icon").count())
+                styles = rows.evaluate_all("""rows => rows.filter(row => row.getBoundingClientRect().width > 0).map(row => {
+                    const icon = row.querySelector("svg.drawer-menu-icon");
+                    const style = getComputedStyle(icon);
+                    const label = row.querySelector("strong");
+                    return {
+                        size: [style.width, style.height],
+                        stroke: style.strokeWidth,
+                        opacity: style.opacity,
+                        inheritsColor: style.stroke === getComputedStyle(row).color,
+                        fits: icon.getBoundingClientRect().right <= label.getBoundingClientRect().left,
+                    };
+                })""")
+                self.assertTrue(styles)
+                for style in styles:
+                    self.assertEqual(style["size"], ["22px", "22px"])
+                    self.assertEqual(style["stroke"], "2.2px")
+                    self.assertEqual(style["opacity"], "1")
+                    self.assertTrue(style["inheritsColor"])
+                    self.assertTrue(style["fits"])
+                self.expect(nav.locator("[data-open-gifs] > svg.drawer-menu-icon")).to_have_count(1)
+                self.click("#communityDirectoryEntry")
+                selects = self.page.locator(".directory-select")
+                self.expect(selects).to_have_count(2)
+                for wrapper in selects.all():
+                    select = wrapper.locator("select")
+                    self.expect(select).to_have_css("appearance", "none")
+                    self.expect(select).to_have_css("padding-right", "36px")
+                    arrow = wrapper.evaluate("""element => {
+                        const style = getComputedStyle(element, "::after");
+                        return [style.right, style.pointerEvents];
+                    }""")
+                    self.assertEqual(arrow, ["14px", "none"])
+                self.page.get_by_role("combobox", name="Тип сообщества").select_option("channel")
+                self.page.get_by_role("combobox", name="Сортировка").select_option("active")
+                self.page.get_by_role("button", name="Найти", exact=True).click()
+                self.expect(self.page.locator('select[name="kind"]')).to_have_value("channel")
+                self.expect(self.page.locator('select[name="sort"]')).to_have_value("active")
+
     def test_management_is_independent_of_profile_failure_and_retries(self):
         self.go(self.group)
         profile_pattern = "**/chat/*/profile/"

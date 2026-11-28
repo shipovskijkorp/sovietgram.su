@@ -10,16 +10,16 @@
     <div class="auth-heading"><p class="eyebrow">Сообщества</p><h1>Группы и каналы</h1><p>Найдите публичное сообщество по названию, @адресу или описанию.</p></div>
     <form method="get" class="directory-filters">
       <label class="directory-query">Поиск<input type="search" name="q" value="{{ query }}" maxlength="120" placeholder="Например, Minecraft" aria-label="Поиск сообществ"></label>
-      <label>Тип<select name="kind" aria-label="Тип сообщества">
+      <label>Тип<span class="directory-select"><select name="kind" aria-label="Тип сообщества">
         <option value="all"{% if kind == 'all' %} selected{% endif %}>Все</option>
         <option value="group"{% if kind == 'group' %} selected{% endif %}>Группы</option>
         <option value="channel"{% if kind == 'channel' %} selected{% endif %}>Каналы</option>
-      </select></label>
-      <label>Сортировка<select name="sort" aria-label="Сортировка">
+      </select></span></label>
+      <label>Сортировка<span class="directory-select"><select name="sort" aria-label="Сортировка">
         <option value="popular"{% if sort == 'popular' %} selected{% endif %}>Популярные</option>
         <option value="new"{% if sort == 'new' %} selected{% endif %}>Новые</option>
         <option value="active"{% if sort == 'active' %} selected{% endif %}>Недавно активные</option>
-      </select></label>
+      </select></span></label>
       <button class="primary-button directory-query" type="submit">Найти</button>
     </form>
     <div class="directory-results">
