@@ -20,7 +20,7 @@
   const home = tools.dataset.homeUrl;
   const search = $("chatFilter"), folderMenu = $("archiveFolderContext");
   const folderButton = $("archiveFolderMenuButton"), rowMenu = $("sidebarChatContext");
-  const selectionBar = $("archiveSelectionBar"), help = $("archiveHelpDialog");
+  const selectionBar = $("archiveSelectionBar");
   const csrf = document.querySelector("[name='csrfmiddlewaretoken']")?.value || "";
   const allRows = () => Array.from(list.querySelectorAll("[data-chat-row][data-chat-id]"));
   const archiveRow = () => list.querySelector("[data-archive-folder]");
@@ -40,14 +40,13 @@
     const activeFilter = tools.querySelector('[data-chat-filter][aria-pressed="true"]')?.dataset.chatFilter || "all";
     const row = archiveRow();
     if (row) row.hidden = selecting || !archiveVisible(hidden,revealed,Boolean(search?.value.trim()),activeFilter,unread);
-    const drawer = $("archiveDrawerEntry"), badge = $("archiveDrawerBadge"), heading = $("archiveHeadingCount");
+    const drawer = $("archiveDrawerEntry"), badge = $("archiveDrawerBadge");
     if (drawer) drawer.hidden = count > 0 && !hidden;
     if (badge) {
       badge.textContent = String(unread);
       badge.hidden = !unread;
       badge.classList.toggle("archive-folder-row__badge--muted", list.dataset.archiveLoudUnread !== "true");
     }
-    if (heading) heading.textContent = "Чатов: "+count+" · Непрочитанных: "+unread;
     const headerPin = $("folderHeaderPin");
     if(headerPin){
       const active = allRows().find(row=>row.dataset.chatId===headerPin.dataset.chatFolderPin);
@@ -254,10 +253,8 @@
     else if(command==="select"){
       closeFolderMenu();
       if(archived)beginSelection();else window.location.assign(home+"?archived=1&select=1");
-    }else if(command==="help"){closeFolderMenu();help.showModal();}
+    }
   });
-  $("archiveHelpClose").addEventListener("click",()=>help.close());
-  $("archiveHelpSettings").addEventListener("click",()=>help.close());
   list.addEventListener("contextmenu",event=>{
     const row=event.target.closest?.("[data-archive-folder]");
     if(!row)return;

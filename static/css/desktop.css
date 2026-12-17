@@ -110,7 +110,6 @@
   .app-body .sidebar-mark-read:hover { color: var(--sg-desktop-accent); }
   .app-body .archive-page-heading { min-height: 48px; background: var(--sg-desktop-surface); }
   .app-body .archive-page-heading strong { color: var(--ink); font-size: 14px; }
-  .app-body .archive-page-heading small { color: var(--sg-desktop-secondary); font-size: 11px; }
   .app-body .sidebar-global-search {
     top: var(--sg-desktop-header-height); bottom: var(--sg-desktop-bottom-height);
     background: var(--sg-desktop-list); border: 0; box-shadow: none;

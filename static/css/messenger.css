@@ -983,21 +983,9 @@ body.has-modal {
   border-bottom: 1px solid rgba(236, 218, 194, .07);
   background: #1c1917;
 }
-.archive-page-heading > span {
-  min-width: 0;
-}
-.archive-page-heading strong,
-.archive-page-heading small {
-  display: block;
-}
 .archive-page-heading strong {
   color: #eee5d8;
   font-size: 14px;
-}
-.archive-page-heading small {
-  margin-top: 2px;
-  color: #95836f;
-  font-size: 9.5px;
 }
 .archive-page-heading > a {
   width: 34px;
@@ -1073,9 +1061,6 @@ body:not([data-theme="dark"]) .archive-page-heading {
 }
 body:not([data-theme="dark"]) .archive-page-heading strong {
   color: #4d4034;
-}
-body:not([data-theme="dark"]) .archive-page-heading small {
-  color: #8f7c67;
 }
 body:not([data-theme="dark"]) .archive-folder-row__avatar {
   background: var(--red);
@@ -1319,14 +1304,6 @@ body:not([data-theme="dark"]) .archive-folder-row__avatar {
 .chat-row.is-selected .archive-select-marker { background:var(--red); }
 .chat-row.is-selected .archive-select-marker svg { visibility:visible; }
 .chat-row { touch-action:pan-y; }
-.archive-help-dialog { width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:20px;color:var(--ink);background:var(--panel,#fffaf1);border:1px solid var(--line);border-radius:15px; }
-.archive-help-dialog::backdrop { background:#0007; }
-.archive-help-dialog header { display:flex;align-items:center;justify-content:space-between;gap:10px; }
-.archive-help-dialog h2 { font-size:18px;margin:0; }
-.archive-help-dialog p { font-size:13px;line-height:1.5; }
-.archive-help-dialog button { font:inherit;font-size:22px;background:transparent;color:inherit;border:0;cursor:pointer; }
-.archive-help-dialog a { color:var(--red-soft);font-size:13px;font-weight:650; }
-body[data-theme="dark"] .archive-help-dialog { background:#251f1b;color:#f2e8dc; }
 .sidebar__footer { grid-template-columns:minmax(0,1fr) auto auto; }
 #archiveDrawerBadge.archive-folder-row__badge--muted { background:#8b8178; }
 #sidebarChatContext .archive-context-mute-options button { grid-template-columns:minmax(0,1fr);min-height:28px; }

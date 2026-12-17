@@ -1530,6 +1530,33 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#contactsClose")
         self.hidden("#contactsDialog")
 
+    def test_archive_has_no_help_or_secondary_copy(self):
+        archive_url = self.live_server_url + reverse("messenger:home") + "?archived=1"
+        for width, height in ((1360, 900), (390, 844)):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": height})
+                self.page.goto(archive_url, wait_until="domcontentloaded")
+                self.visible(".archive-page-heading")
+                self.visible(".chat-empty strong")
+                for removed_text in (
+                    "Чатов: 0 · Непрочитанных: 0",
+                    "Здесь появятся чаты, которые вы отправите в архив.",
+                    "Откройте переписку в списке слева.",
+                ):
+                    self.expect(self.page.get_by_text(removed_text, exact=True)).to_have_count(0)
+                self.click("#archiveFolderMenuButton")
+                self.visible("#archiveFolderContext")
+                self.expect(self.page.locator("#archiveHelpDialog, [data-archive-command='help']")).to_have_count(0)
+                self.visible('#archiveFolderContext [data-archive-command="read_all"]')
+                self.visible('#archiveFolderContext [data-archive-command="select"]')
+                self.click('#archiveFolderContext [data-open-settings="archive"]')
+                self.visible("#telegramSettings")
+
+        ChatParticipant.objects.filter(chat=self.direct, user=self.owner).update(is_archived=True)
+        self.page.goto(archive_url, wait_until="domcontentloaded")
+        self.visible(f'#chatList [data-chat-id="{self.direct.pk}"]')
+        self.expect(self.page.locator("#archiveHeadingCount")).to_have_count(0)
+
     def test_native_select_colors_follow_account_theme(self):
         from apps.accounts.two_factor import encrypt_secret
         import pyotp

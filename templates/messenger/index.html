@@ -43,10 +43,7 @@
 
     {% if show_archived %}
       <div class="archive-page-heading">
-        <span>
-          <strong>Архив</strong>
-          <small id="archiveHeadingCount">Чатов: {{ archived_count }} · Непрочитанных: {{ archived_unread_count }}</small>
-        </span>
+        <strong>Архив</strong>
         <button type="button" id="archiveFolderMenuButton" class="archive-heading-menu" aria-label="Управление архивом" aria-expanded="false" aria-controls="archiveFolderContext" title="Управление архивом">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
         </button>
@@ -775,8 +772,10 @@
           <svg viewBox="0 0 48 48"><path d="M24 7C13.5 7 5 14.2 5 23c0 4.2 1.9 8.1 5 11l-2 7 8-3.2c2.5 1 5.2 1.5 8 1.5 10.5 0 19-7.2 19-16.3S34.5 7 24 7Z"/><path d="M15 24h.1m8.9 0h.1m8.9 0h.1" stroke-width="4"/></svg>
         </span>
         <strong>{% if show_archived %}Выберите чат из архива{% else %}Выберите чат{% endif %}</strong>
-        <small>{% if show_archived %}Откройте переписку в списке слева.{% else %}Откройте переписку или найдите человека через поиск.{% endif %}</small>
-        {% if not show_archived %}<a href="{% url 'messenger:contacts' %}?focus=search" data-contacts-open>Начать переписку</a>{% endif %}
+        {% if not show_archived %}
+          <small>Откройте переписку или найдите человека через поиск.</small>
+          <a href="{% url 'messenger:contacts' %}?focus=search" data-contacts-open>Начать переписку</a>
+        {% endif %}
       </div>
     </main>
   {% endif %}

@@ -93,7 +93,6 @@
   .sidebar-mark-read, .archive-heading-menu { width: 38px; min-height: 42px; }
   .archive-page-heading { min-height: 48px; background: var(--sg-mobile-surface); }
   .archive-page-heading strong { color: var(--ink); }
-  .archive-page-heading small { font-size: 12px; color: var(--muted); }
   .archive-selection-bar { flex: 0 0 auto; }
   .archive-selection-actions button { min-height: 40px; }
   .app-body #chatList {
