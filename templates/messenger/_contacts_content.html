@@ -12,7 +12,7 @@
 
 <form class="contacts-search" id="contactsSearch" role="search" method="get" action="{% url 'messenger:contacts' %}">
   <button class="contacts-icon" type="submit" aria-label="Найти"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span></button>
-  <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Имя контакта или @username" aria-label="Имя контакта или имя пользователя" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
+  <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Поиск" aria-label="Имя контакта или имя пользователя" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
   <a class="contacts-icon" id="contactsClear" href="{% url 'messenger:contacts' %}" aria-label="Очистить поиск"{% if not query %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></a>
 </form>
 

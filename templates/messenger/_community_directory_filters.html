@@ -1,5 +1,5 @@
 <form method="get" action="{% url 'messenger:community_directory' %}" class="directory-filters">
-  <label class="directory-query">Поиск<input type="search" name="q" value="{{ query }}" maxlength="120" placeholder="Например, Minecraft" aria-label="Поиск сообществ"></label>
+  <label class="directory-query">Поиск<input type="search" name="q" value="{{ query }}" maxlength="120" placeholder="Поиск" aria-label="Поиск сообществ"></label>
   <label>Тип<span class="directory-select"><select name="kind" aria-label="Тип сообщества">
     <option value="all"{% if kind == 'all' %} selected{% endif %}>Все</option>
     <option value="group"{% if kind == 'group' %} selected{% endif %}>Группы</option>

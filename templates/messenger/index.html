@@ -36,7 +36,7 @@
       <strong class="mobile-chat-title">{% if show_archived %}Архив{% elif active_folder %}{{ active_folder.name }}{% else %}Sovietgram{% endif %}</strong>
       <label class="sidebar-searchbar__field" for="chatFilter">
         <span class="tg-native-icon tg-native-icon--search sidebar-searchbar__icon" aria-hidden="true"></span>
-        <input id="chatFilter" type="search" maxlength="120" data-global-search-url="{% url 'messenger:global_search' %}{% if show_archived %}?archived=1{% elif active_folder %}?folder={{ active_folder.pk }}{% endif %}" placeholder="{% if show_archived %}Поиск в архиве{% else %}Поиск{% endif %}" autocomplete="off">
+        <input id="chatFilter" type="search" maxlength="120" data-global-search-url="{% url 'messenger:global_search' %}{% if show_archived %}?archived=1{% elif active_folder %}?folder={{ active_folder.pk }}{% endif %}" placeholder="Поиск" autocomplete="off">
       </label>
       <button type="button" class="mobile-search-toggle" id="mobileSearchToggle" aria-label="Поиск" aria-expanded="false" aria-controls="chatFilter sidebarGlobalSearch">
         <svg class="mobile-search-open" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
@@ -301,13 +301,13 @@
       <section class="chat-search-panel" id="chatSearchPanel" data-search-url="{{ search_url }}" data-history-target-url="{% url 'messenger:history_target' selected_chat.pk %}" hidden>
         <div class="chat-search-box">
           <span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span>
-          <input id="chatSearchInput" type="search" maxlength="120" placeholder="Поиск сообщений" title='Все слова или «точная фраза» в двойных кавычках' autocomplete="off">
+          <input id="chatSearchInput" type="search" maxlength="120" placeholder="Поиск" title='Все слова или «точная фраза» в двойных кавычках' autocomplete="off">
           <button id="chatSearchClose" type="button" aria-label="Закрыть"><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></button>
         </div>
         <details class="chat-search-filters">
           <summary>Фильтры поиска</summary>
           <div class="chat-search-filter-grid">
-            <label>Отправитель<input id="chatSearchSender" name="sender" type="search" maxlength="150" placeholder="@username" autocomplete="off"></label>
+            <label>Отправитель<input id="chatSearchSender" name="sender" type="search" maxlength="150" placeholder="Поиск" autocomplete="off"></label>
             <label>Тип сообщения
               <select id="chatSearchKind" name="kind">
                 <option value="">Все</option>
@@ -1034,7 +1034,7 @@
 <div class="chat-modal-backdrop" id="forwardMessageModal" hidden>
   <section class="chat-modal chat-modal--forward" role="dialog" aria-modal="true" aria-labelledby="forwardMessageTitle">
     <header><strong id="forwardMessageTitle">Переслать сообщение</strong><button type="button" data-close-forward><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></button></header>
-    <div class="forward-search"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span><input id="forwardTargetSearch" type="search" placeholder="Поиск чата" autocomplete="off"></div>
+    <div class="forward-search"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span><input id="forwardTargetSearch" type="search" placeholder="Поиск" autocomplete="off"></div>
     <div class="forward-targets" id="forwardTargets">
       <button class="forward-target" type="button" data-forward-target="saved" data-forward-search="избранное saved" aria-pressed="false">
         <span class="forward-target__avatar forward-target__avatar--fallback">★</span><span><strong>Избранное</strong><small>Переслать себе</small></span>

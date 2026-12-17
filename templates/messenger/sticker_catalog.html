@@ -10,7 +10,7 @@
     <div class="auth-heading"><p class="eyebrow">Стикеры</p><h1>Каталог наборов</h1><p>Наборы, добровольно опубликованные их владельцами.</p></div>
     <form method="get" class="auth-form">
       <label for="catalogQuery">Поиск по названию</label>
-      <input id="catalogQuery" name="q" value="{{ query }}" maxlength="80" placeholder="Название набора" type="search">
+      <input id="catalogQuery" name="q" value="{{ query }}" maxlength="80" placeholder="Поиск" type="search">
       <label for="catalogSort">Сортировка</label>
       <select id="catalogSort" name="sort">
         <option value="popular"{% if sort == 'popular' %} selected{% endif %}>Популярные</option>
