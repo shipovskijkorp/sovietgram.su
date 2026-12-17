@@ -28,7 +28,7 @@ from .email_verification import (
     send_verification_email,
 )
 from .forms import (
-    IdentifierAuthenticationForm,
+    PasswordLoginForm,
     FactorPasswordChangeForm,
     OverlayProfileForm,
     ProfileForm,
@@ -40,6 +40,7 @@ from .avatar_history import archive_previous, delete_unused_avatar, gallery_payl
 from .emoji_status import visible_status
 from .security_events import record_event
 from .two_factor import verify_factor_locked
+from .login_factor import begin_login_factor, clear_login_factor
 from .multiaccount import (
     activate_account,
     add_authenticated_account,
@@ -209,11 +210,17 @@ def _personal_channel_payload(channel, viewer=None):
 
 
 class SovietgramLoginView(LoginView):
-    authentication_form = IdentifierAuthenticationForm
+    authentication_form = PasswordLoginForm
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
 
+    def dispatch(self, request, *args, **kwargs):
+        clear_login_factor(request)
+        return super().dispatch(request, *args, **kwargs)
+
     def form_valid(self, form):
+        if form.get_user().two_factor_enabled:
+            return begin_login_factor(self.request, form.get_user(), self.get_success_url())
         response = super().form_valid(form)
         remember_current_account(self.request)
         remember_session_device(self.request)
@@ -227,6 +234,7 @@ class SovietgramLogoutView:
         @login_required
         @require_POST
         def view(request):
+            clear_login_factor(request)
             switched = remove_current_account(request)
             if switched is not None:
                 messages.success(request, f"Переключено на @{switched.username}.")
@@ -315,11 +323,12 @@ def register(request):
 @never_cache
 @sensitive_post_parameters("password", "password1", "password2", "otp")
 def add_account(request):
+    clear_login_factor(request)
     mode = request.POST.get("mode") or request.GET.get("mode") or "login"
     mode = "register" if mode == "register" else "login"
     backend = "apps.accounts.backends.EmailOrUsernameBackend"
 
-    login_form = IdentifierAuthenticationForm(
+    login_form = PasswordLoginForm(
         request=request,
         data=request.POST if request.method == "POST" and mode == "login" else None,
     )
@@ -329,6 +338,8 @@ def add_account(request):
 
     if request.method == "POST" and mode == "login" and login_form.is_valid():
         user = login_form.get_user()
+        if user.two_factor_enabled:
+            return begin_login_factor(request, user, reverse("messenger:home"), adding=True)
         if add_authenticated_account(request, user, backend) is None:
             messages.error(request, "Не удалось добавить аккаунт. Войдите повторно.")
             return redirect("accounts:add_account")
@@ -366,6 +377,7 @@ def add_account(request):
 @login_required
 @require_POST
 def switch_account(request, user_id):
+    clear_login_factor(request)
     user = activate_account(request, user_id)
     if user is None:
         messages.error(request, "Сеанс этого аккаунта истёк. Войдите в него снова.")

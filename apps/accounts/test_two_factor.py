@@ -10,7 +10,8 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import User
+from .models import SecurityEvent, User
+from .login_factor import PENDING_LOGIN
 from .two_factor import decrypt_secret, encrypt_secret, matching_step, new_recovery_codes, recovery_hash
 from .two_factor_views import PENDING
 
@@ -82,20 +83,92 @@ class TwoFactorTests(TestCase):
     def test_login_and_multiaccount_cannot_skip_factor(self):
         self.protect()
         guest = Client()
-        self.assertEqual(guest.post(self.login_url,{"username":self.user.username,"password":self.password}).status_code,200)
-        self.assertNotIn(SESSION_KEY,guest.session)
-        self.assertEqual(guest.post(self.login_url,{"username":self.user.username,"password":self.password,"otp":self.codes[0]}).status_code,302)
+        factor_url = reverse("accounts:login_factor")
+        data = {"username": self.user.username, "password": self.password}
+        self.assertNotContains(guest.get(self.login_url), 'name="otp"')
+        self.assertRedirects(guest.get(factor_url), self.login_url)
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[0]}), self.login_url)
+        self.assertEqual(guest.post(self.login_url, {**data, "password": "wrong"}).status_code, 200)
+        self.assertNotIn(PENDING_LOGIN, guest.session)
+        # An OTP sent to the first step must not authenticate or consume it.
+        self.assertRedirects(guest.post(self.login_url, {**data, "otp": self.codes[0]}), factor_url)
+        self.assertNotIn(SESSION_KEY, guest.session)
+        self.assertFalse(SecurityEvent.objects.filter(user=self.user, kind="login").exists())
+        self.assertNotIn(self.password, str(guest.session[PENDING_LOGIN]))
+        page = guest.get(factor_url)
+        self.assertContains(page, 'name="otp"')
+        self.assertNotContains(page, 'name="password"')
+        self.assertIn("no-store", page["Cache-Control"])
+        self.assertEqual(guest.get(reverse("messenger:home")).status_code, 302)
+        self.assertContains(guest.post(factor_url, {"otp": "wrong"}), "Неверный код")
+        self.assertNotIn(SESSION_KEY, guest.session)
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[0]}), reverse("messenger:home"))
+        self.assertEqual(int(guest.session[SESSION_KEY]), self.user.pk)
+        self.assertNotIn(PENDING_LOGIN, guest.session)
+        self.assertEqual(SecurityEvent.objects.filter(user=self.user, kind="login").count(), 1)
+
         second = Client()
         second.force_login(self.other)
-        data = {"username":self.user.username,"password":self.password}
-        self.assertEqual(second.post(reverse("accounts:add_account"),data).status_code,200)
-        self.assertEqual(int(second.session[SESSION_KEY]),self.other.pk)
-        data["otp"] = self.codes[1]
-        self.assertEqual(second.post(reverse("accounts:add_account"),data).status_code,302)
-        self.assertEqual(int(second.session[SESSION_KEY]),self.user.pk)
+        add_url = reverse("accounts:add_account")
+        self.assertNotContains(second.get(add_url), 'name="otp"')
+        self.assertRedirects(second.post(add_url, data), factor_url)
+        self.assertEqual(int(second.session[SESSION_KEY]), self.other.pk)
+        self.assertRedirects(second.post(factor_url, {"otp": self.codes[1]}), reverse("messenger:home"))
+        self.assertEqual(int(second.session[SESSION_KEY]), self.user.pk)
         self.assertEqual(second.post(reverse("accounts:switch_account",args=[self.other.pk])).status_code,302)
         self.assertEqual(second.post(reverse("accounts:switch_account",args=[self.user.pk])).status_code,302)
         self.assertEqual(int(second.session[SESSION_KEY]),self.user.pk)
+
+    def test_auth_pages_no_longer_show_redundant_copy(self):
+        guest = Client()
+        login_page = guest.get(self.login_url)
+        register_page = guest.get(reverse("accounts:register"))
+        for phrase in (
+            "Введите логин или почту и пароль. Остальное система бюрократически оформит сама.",
+            "Линия связи", "Связь устанавливается без бюрократии. Пока что.",
+        ):
+            self.assertNotContains(login_page, phrase)
+        for phrase in (
+            "@username увидят другие пользователи. Почта нужна для входа и в публичный профиль не попадёт.",
+            "Новая учётная запись",
+            "После регистрации мы отправим ссылку подтверждения на вашу почту. Для входа её нужно открыть.",
+        ):
+            self.assertNotContains(register_page, phrase)
+
+    def test_web_factor_expires_and_is_invalidated_by_security_changes(self):
+        self.protect()
+        guest = Client()
+        factor_url = reverse("accounts:login_factor")
+        data = {"username": self.user.email, "password": self.password}
+        guest.post(self.login_url, data)
+        session = guest.session
+        pending = session[PENDING_LOGIN]
+        pending["created"] -= 301
+        session[PENDING_LOGIN] = pending
+        session.save()
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[0]}), self.login_url)
+        self.assertNotIn(SESSION_KEY, guest.session)
+        guest.post(self.login_url, data)
+        User.objects.filter(pk=self.user.pk).update(security_version=2)
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[0]}), self.login_url)
+        self.assertNotIn(SESSION_KEY, guest.session)
+        self.assertEqual(len(User.objects.get(pk=self.user.pk).two_factor_recovery_hashes), 10)
+
+    def test_web_factor_preserves_safe_next_and_cancels_on_back(self):
+        self.protect()
+        guest = Client()
+        factor_url = reverse("accounts:login_factor")
+        data = {"username": self.user.username, "password": self.password}
+        guest.post(self.login_url, data)
+        guest.get(self.login_url)
+        self.assertNotIn(PENDING_LOGIN, guest.session)
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[0]}), self.login_url)
+        target = reverse("accounts:settings")
+        guest.post(self.login_url, {**data, "next": target})
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[0]}), target, fetch_redirect_response=False)
+        guest = Client()
+        guest.post(self.login_url, {**data, "next": "https://example.net/"})
+        self.assertRedirects(guest.post(factor_url, {"otp": self.codes[1]}), reverse("messenger:home"))
 
     def test_admin_factor_is_required(self):
         self.protect()
@@ -130,7 +203,8 @@ class TwoFactorTests(TestCase):
         self.protect()
         second = Client()
         second.force_login(self.other)
-        second.post(reverse("accounts:add_account"),{"username":self.user.username,"password":self.password,"otp":self.codes[0]})
+        second.post(reverse("accounts:add_account"),{"username":self.user.username,"password":self.password})
+        self.assertRedirects(second.post(reverse("accounts:login_factor"), {"otp": self.codes[0]}), reverse("messenger:home"))
         second.post(reverse("accounts:switch_account",args=[self.other.pk]))
         self.assertEqual(self.act("disable",password=self.password).status_code,400)
         response = self.act("regenerate",password=self.password,otp=self.codes[1])
