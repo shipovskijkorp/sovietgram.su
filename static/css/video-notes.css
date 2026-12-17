@@ -69,7 +69,6 @@
 .composer-action-button__video { display:none; width:24px; height:24px; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .composer-action-button.is-video-note-mode .composer-action-button__voice { display:none; }
 .composer-action-button.is-video-note-mode .composer-action-button__video { display:block; }
-.video-note-camera-icon { width:20px; height:20px; stroke:currentColor; stroke-width:1.6; flex:none; }
 
 /* Telegram-like recording overlay. No card or extra camera in the composer. */
 .video-note-dialog {

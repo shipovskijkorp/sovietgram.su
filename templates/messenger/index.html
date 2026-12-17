@@ -670,7 +670,7 @@
               <span>Фото или видео</span>
             </button>
             {% endif %}
-            {% if can_send_image %}<button type="button" role="menuitem" data-open-gifs data-gif-send="true"><span class="gif-menu-icon" aria-hidden="true">GIF</span><span>GIF-анимации</span></button>{% endif %}
+            {% if can_send_image %}<button type="button" role="menuitem" data-open-gifs data-gif-send="true"><span class="tg-native-icon tg-native-icon--attach-gif" aria-hidden="true"></span><span>GIF-анимации</span></button>{% endif %}
             {% if can_send_file %}
             <button type="button" role="menuitem" data-attachment-mode="file">
               <span class="tg-native-icon tg-native-icon--attach-file" aria-hidden="true"></span>
@@ -679,7 +679,7 @@
             {% endif %}
             {% if can_record_video_note %}
             <button type="button" role="menuitem" data-open-video-note>
-              <svg class="video-note-camera-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg>
+              <span class="tg-native-icon tg-native-icon--attach-video-note" aria-hidden="true"></span>
               <span>Видеокружок</span>
             </button>
             {% endif %}

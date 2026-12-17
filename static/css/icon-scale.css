@@ -190,6 +190,14 @@
   mask-image: url("../icons/telegram-original/attach-menu/image.png");
   -webkit-mask-image: url("../icons/telegram-original/attach-menu/image.png");
 }
+.tg-native-icon--attach-gif {
+  mask-image: url("../icons/telegram-original/attach-menu/gif.svg");
+  -webkit-mask-image: url("../icons/telegram-original/attach-menu/gif.svg");
+}
+.tg-native-icon--attach-video-note {
+  mask-image: url("../icons/telegram-original/attach-menu/video-note.svg");
+  -webkit-mask-image: url("../icons/telegram-original/attach-menu/video-note.svg");
+}
 .tg-native-icon--attach-file {
   mask-image: url("../icons/telegram-original/attach-menu/file.png");
   -webkit-mask-image: url("../icons/telegram-original/attach-menu/file.png");

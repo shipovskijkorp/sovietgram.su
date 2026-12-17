@@ -604,6 +604,24 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.expect(self.page.locator("#scheduledList")).to_contain_text("Стикер")
         self.assertTrue(ScheduledMessage.objects.filter(sender=self.owner, sticker_source_id=sticker.pk).exists())
 
+    def test_attachment_menu_icons_use_the_same_style(self):
+        self.go(self.direct)
+        self.click("#attachmentButton")
+        self.visible("#attachmentMenu")
+        menu = self.page.locator("#attachmentMenu")
+        icons = menu.locator('[role="menuitem"] > .tg-native-icon')
+        self.expect(icons).to_have_count(menu.get_by_role("menuitem").count())
+        for label, asset in (("GIF-анимации", "gif"), ("Видеокружок", "video-note")):
+            item = menu.get_by_role("menuitem", name=label)
+            icon = item.locator(".tg-native-icon")
+            self.expect(icon).to_have_attribute("aria-hidden", "true")
+            self.expect(icon).to_have_css("width", "24px")
+            self.expect(icon).to_have_css("height", "24px")
+            self.expect(icon).to_have_css("color", "rgb(143, 125, 104)")
+            self.expect(icon).to_have_css("mask-image", re.compile(rf"/attach-menu/{asset}\.svg"))
+        menu.get_by_role("menuitem", name="GIF-анимации").click()
+        self.visible("#gifDialog")
+
     def test_video_note_record_preview_send_and_reload(self):
         self.context.grant_permissions(["camera", "microphone"], origin=self.live_server_url)
         self.go(self.direct)
