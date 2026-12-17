@@ -69,6 +69,7 @@ class PlatformAdministrationTests(TestCase):
     def test_panel_uses_short_labels_and_preserves_filters(self):
         client = self.client_for(self.owner)
         sections = (
+            ("dashboard", "Обзор", ("ПАНЕЛЬ ПЛАТФОРМЫ", "Состояние сервиса и очередь модерации.", "Административные аккаунты")),
             ("users", "Пользователи", ("АККАУНТЫ", "Поиск, статус и глобальные роли.")),
             ("communities", "Сообщества", ("ГРУППЫ И КАНАЛЫ", "Поиск и управление публичной доступностью.")),
             ("reports", "Жалобы", ("МОДЕРАЦИЯ", "Очередь обращений пользователей.")),
@@ -85,6 +86,7 @@ class PlatformAdministrationTests(TestCase):
                     self.assertNotContains(response, copy)
                 if screen in {"users", "communities"}:
                     self.assertContains(response, 'placeholder="Поиск" aria-label="Поиск"', count=1)
+        self.assertContains(client.get(self.route("dashboard")), "<span>Персонал</span>", html=True)
         users = client.get(self.route("users"), {"q": self.owner.username})
         self.assertContains(users, f"@{self.owner.username}")
         self.assertContains(users, "<td>Владелец</td>", html=True)

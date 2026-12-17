@@ -1,0 +1,15 @@
+<form method="post" action="{% url 'accounts:emoji_status' %}" class="auth-form emoji-status-form">
+  {% csrf_token %}
+  <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+  <div class="emoji-status-grid">
+    <fieldset class="emoji-status-choices"><legend>Выберите статус</legend>
+      {% for emoji,label in choices %}<label title="{{ label }}"><input type="radio" name="emoji" value="{{ emoji }}"{% if emoji == status.emoji %} checked{% endif %}><span class="emoji-status-option"><span aria-hidden="true">{{ emoji|default:"×" }}</span><small>{{ label }}</small></span></label>{% endfor %}
+    </fieldset>
+    {% if status.until %}<p class="micro-copy" id="emojiCurrentExpiry">Текущий статус ограничен по времени. При сохранении будет установлен новый срок.</p>{% endif %}
+  </div>
+  <div class="emoji-status-actions">
+    <label class="emoji-status-duration">Срок действия<select name="duration">{% for value,label in durations %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <button class="primary-button" type="submit">Сохранить статус</button>
+  </div>
+  <p class="emoji-status-form__error" role="status" hidden></p>
+</form>

@@ -21,7 +21,7 @@
   <main class="platform-main">
     {% for message in messages %}<p class="platform-notice" role="status">{{ message }}</p>{% endfor %}
     {% if screen == 'dashboard' %}
-      <header class="platform-heading"><div><small>ПАНЕЛЬ ПЛАТФОРМЫ</small><h1>Обзор</h1><p>Состояние сервиса и очередь модерации.</p></div><span class="platform-status">2FA включена</span></header>
+      <header class="platform-heading"><div><h1>Обзор</h1></div><span class="platform-status">2FA включена</span></header>
       <div class="platform-metrics">{% for label, number in metrics %}<section><span>{{ label }}</span><strong>{{ number }}</strong></section>{% endfor %}</div>
       <section class="platform-section"><h2>Последние открытые жалобы</h2><div class="platform-table-wrap"><table><thead><tr><th>ID</th><th>Объект</th><th>Причина</th><th>Получена</th></tr></thead><tbody>
         {% for row in recent %}<tr><td><a href="{% url 'administration:report_detail' row.pk %}">#{{ row.pk }}</a></td><td>{{ row.target_label }}</td><td>{{ row.get_reason_display }}</td><td>{{ row.created_at|date:"d.m.Y H:i" }}</td></tr>{% empty %}<tr><td colspan="4">Открытых жалоб нет.</td></tr>{% endfor %}

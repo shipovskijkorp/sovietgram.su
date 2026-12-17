@@ -52,3 +52,13 @@ class EmojiStatusTests(TestCase):
         self.assertEqual(self.owner.emoji_status,"")
         self.assertIsNone(self.owner.emoji_status_until)
         self.assertEqual(Client().get(self.url).status_code,302)
+
+    def test_picker_fragment_keeps_signed_in_status_and_is_not_cached(self):
+        self.assertEqual(self.set_status("💻", "3600").status_code, 200)
+        fragment = self.client.get(self.url, {"fragment": "1"})
+        self.assertContains(fragment, '<input type="radio" name="emoji" value="💻" checked>', html=True)
+        self.assertContains(fragment, 'id="emojiCurrentExpiry"')
+        self.assertNotContains(fragment, "<html")
+        self.assertIn("no-store", fragment["Cache-Control"])
+        peer = self.other.get(self.url, {"fragment": "1"})
+        self.assertNotContains(peer, '<input type="radio" name="emoji" value="💻" checked>', html=True)

@@ -62,7 +62,6 @@
       </div>
 
       <button class="public-profile-copy" type="button" data-copy-profile data-profile-url="{% url 'accounts:public_profile' profile_user.username %}">Скопировать ссылку</button>
-      {% if profile_photos %}<a class="public-profile-copy" href="{% url 'accounts:profile_gallery' profile_user.username %}">Фотографии профиля ({{ profile_photos|length }})</a>{% endif %}
       <a class="public-profile-copy" href="{% url 'accounts:profile_qr' profile_user.username %}" target="_blank" rel="noopener noreferrer">QR-код профиля</a>
     </div>
 

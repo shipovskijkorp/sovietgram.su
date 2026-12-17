@@ -36,7 +36,7 @@ from .forms import (
     UserSettingsForm,
 )
 from .models import SecurityEvent, User, UserBlock
-from .avatar_history import archive_previous, delete_unused_avatar, gallery_payload
+from .avatar_storage import current_photo_payload, delete_unused_avatar
 from .emoji_status import visible_status
 from .security_events import record_event
 from .two_factor import verify_factor_locked
@@ -388,7 +388,7 @@ def switch_account(request, user_id):
 @login_required
 @transaction.atomic
 def profile(request):
-    # Serialize replacement, restoration and deletion of the profile image.
+    # Serialize replacement and deletion of the profile image.
     profile_user = (User.objects.select_for_update().get(pk=request.user.pk)
                     if request.method == "POST" else request.user)
     old_avatar_name = profile_user.avatar.name if profile_user.avatar else ""
@@ -406,10 +406,7 @@ def profile(request):
         # A stale profile request must never restore an old email or password.
         user.save(update_fields=[field for field in form._meta.fields if field != "email"])
         if old_avatar_name and old_avatar_name != user.avatar.name:
-            if request.FILES.get("avatar") and user.avatar:
-                archive_previous(user, old_avatar_name)
-            else:
-                delete_unused_avatar(old_avatar_name, old_avatar_storage)
+            delete_unused_avatar(old_avatar_name, old_avatar_storage)
         return JsonResponse(
             {
                 "ok": True,
@@ -420,7 +417,7 @@ def profile(request):
                 "username": user.username,
                 "bio": user.bio,
                 "avatar_url": user.avatar_url if user.avatar else "",
-                "profile_photos": gallery_payload(user, user),
+                "profile_photos": current_photo_payload(user),
                 "emoji_status": visible_status(user, user),
                 "initials": user.initials,
                 "birthday": user.birthday.isoformat() if user.birthday else "",
@@ -437,10 +434,7 @@ def profile(request):
         # A stale profile request must never restore an old email or password.
         user.save(update_fields=[field for field in form._meta.fields if field != "email"])
         if old_avatar_name and old_avatar_name != user.avatar.name:
-            if request.FILES.get("avatar") and user.avatar:
-                archive_previous(user, old_avatar_name)
-            else:
-                delete_unused_avatar(old_avatar_name, old_avatar_storage)
+            delete_unused_avatar(old_avatar_name, old_avatar_storage)
         messages.success(request, "Профиль сохранён.")
         return redirect("accounts:profile")
 
@@ -878,10 +872,11 @@ def public_profile(request, username):
                     if profile_user.avatar and photo_visible
                     else ""
                 ),
-                "profile_photos": gallery_payload(profile_user, viewer),
+                "profile_photos": current_photo_payload(
+                    profile_user, visible=photo_visible and (is_self or not profile_user.platform_suspended_at),
+                ),
                 "emoji_status": visible_status(profile_user, viewer),
                 "emoji_status_url": reverse("accounts:emoji_status") if is_self else "",
-                "gallery_manage_url": reverse("accounts:avatar_history") if is_self else "",
                 "birthday": (
                     profile_user.birthday.isoformat()
                     if profile_user.birthday and birthday_visible
@@ -973,7 +968,6 @@ def public_profile(request, username):
         {
             "profile_user": profile_user,
             "is_contact": is_contact,
-            "profile_photos": gallery_payload(profile_user, viewer),
             "profile_emoji_status": visible_status(profile_user, viewer),
             "profile_avatar_visible": privacy_allows(
                 profile_user,

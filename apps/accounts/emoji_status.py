@@ -48,7 +48,9 @@ def visible_status(owner, viewer):
 @rate_limit("profile_status")
 def settings_view(request):
     if request.method == "GET":
-        return render(request, "accounts/emoji_status.html", {
+        template = ("accounts/_emoji_status_form.html" if request.GET.get("fragment") == "1"
+                    else "accounts/emoji_status.html")
+        return render(request, template, {
             "choices": EMOJI_CHOICES, "durations": DURATIONS,
             "status": visible_status(request.user, request.user),
         })

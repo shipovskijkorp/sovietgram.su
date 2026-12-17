@@ -775,7 +775,6 @@
         <strong>{% if show_archived %}Выберите чат из архива{% else %}Выберите чат{% endif %}</strong>
         {% if not show_archived %}
           <small>Откройте переписку или найдите человека через поиск.</small>
-          <a href="{% url 'messenger:contacts' %}?focus=search" data-contacts-open>Начать переписку</a>
         {% endif %}
       </div>
     </main>

@@ -2380,20 +2380,10 @@ body:not([data-theme="dark"]) .tg-profile__view.is-foreign {
 .tg-peer-alias-editor input { box-sizing: border-box; width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 7px; background: var(--peer-tile); color: var(--ink); padding: 8px; font: inherit; font-size: 16px; }
 .tg-profile__view.is-foreign .tg-peer-menu { max-height: min(65dvh, 440px); overflow-y: auto; }
 
-/* Opt-in profile gallery and bounded emoji status picker. */
+/* Profile status and picker. */
 .tg-profile-name-row{display:flex;justify-content:center;align-items:center;gap:6px;max-width:100%;}
 .tg-profile-name-row h2{min-width:0;overflow-wrap:anywhere;}
 .profile-emoji-status{font-size:1.05em;flex-shrink:0;}
-.profile-emoji-status[hidden],.profile-gallery-controls[hidden],#userProfileGalleryManage[hidden],#userProfileEmojiEdit[hidden]{display:none!important;}
-#userProfileGalleryManage,#userProfileEmojiEdit{color:inherit;text-decoration:none;}
-.profile-gallery-controls{display:flex;align-items:center;justify-content:center;gap:16px;margin:6px auto;color:white;}
-.profile-gallery-controls button{width:44px;height:40px;border-radius:20px;border:1px solid #fff5;background:#202020;color:white;font-size:26px;cursor:pointer;line-height:1;}
-.profile-gallery-controls button:disabled{opacity:.35;cursor:default;}
-.profile-gallery-page,.emoji-status-page{max-width:min(650px,100%);}
-.profile-gallery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
-.profile-gallery-grid a{position:relative;display:block;border-radius:10px;overflow:hidden;aspect-ratio:1;background:var(--panel-strong);}
-.profile-gallery-grid img{width:100%;height:100%;object-fit:cover;}
-.profile-gallery-grid small{position:absolute;bottom:5px;left:5px;background:#000b;color:white;padding:3px 6px;border-radius:5px;}
 .emoji-status-choices{border:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
 .emoji-status-choices legend{margin-bottom:8px;font-size:13px;font-weight:600;}
 .emoji-status-choices label{position:relative;min-width:0;cursor:pointer;}
@@ -2404,8 +2394,38 @@ body:not([data-theme="dark"]) .tg-profile__view.is-foreign {
 .emoji-status-choices input:checked + .emoji-status-option{border-color:var(--red);background:color-mix(in srgb,var(--red) 12%,transparent);}
 .emoji-status-choices input:focus-visible + .emoji-status-option{outline:2px solid var(--red);}
 .emoji-status-duration select{font:inherit;width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--panel-strong);color:var(--ink);}
-@media(max-width:480px){.profile-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.emoji-status-choices{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:480px){.emoji-status-choices{grid-template-columns:repeat(3,minmax(0,1fr));}}
 
-/* Leave room for navigation with tall photographs; keep deletion separate. */
-.tg-profile-photo-viewer__card:has(.profile-gallery-controls:not([hidden])) > img{max-height:calc(100dvh - 106px);}
-.tg-profile-photo-viewer__card:has(.profile-gallery-controls:not([hidden])) .tg-profile-photo-viewer__remove{bottom:66px;}
+
+#userProfileEmojiEdit { color: inherit; text-decoration: none; }
+.emoji-status-page { max-width: min(650px, 100%); }
+.emoji-status-actions { display: grid; gap: 8px; }
+.emoji-status-dialog {
+  width: min(450px, calc(100vw - 24px)); max-width: none;
+  max-height: min(680px, calc(100dvh - 24px));
+  padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  color: var(--ink); background: var(--panel-strong); box-shadow: var(--shadow);
+}
+.emoji-status-dialog[open] { display: flex; flex-direction: column; }
+.emoji-status-dialog::backdrop { background: rgb(10 8 7 / .54); }
+.emoji-status-dialog__header {
+  flex: none; display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line);
+}
+.emoji-status-dialog__header h2 { margin: 0; font-size: 19px; }
+.emoji-status-dialog__header .icon-button { min-width: 40px; min-height: 40px; }
+.emoji-status-dialog__content { min-height: 0; display: flex; }
+.emoji-status-dialog .emoji-status-form { display: flex; flex: 1; flex-direction: column; gap: 0; min-height: 0; margin: 0; }
+.emoji-status-dialog .emoji-status-grid { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; }
+.emoji-status-dialog .emoji-status-actions { flex: none; grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 10px 14px; border-top: 1px solid var(--line); }
+.emoji-status-duration { font-size: 13px; }
+.emoji-status-dialog .emoji-status-actions .primary-button { min-height: 39px; padding: 8px 10px; white-space: nowrap; }
+.emoji-status-dialog__message, #emojiStatusDialogLoading, .emoji-status-form__error { margin: 0; padding: 12px 16px; font-size: 14px; }
+.emoji-status-dialog__message p { margin: 0 0 8px; }
+@media (max-width: 520px) {
+  .emoji-status-dialog {
+    width: 100%; max-height: min(680px, 88dvh);
+    margin: auto 0 0; border-radius: 16px 16px 0 0; border-width: 1px 0 0;
+  }
+  .emoji-status-dialog .emoji-status-actions { padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+}

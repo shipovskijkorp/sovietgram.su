@@ -80,7 +80,7 @@ def dashboard(request):
             ("Заблокированные", User.objects.filter(platform_suspended_at__isnull=False).count()),
             ("Группы", Chat.objects.filter(type=Chat.Type.GROUP).count()),
             ("Каналы", Chat.objects.filter(type=Chat.Type.CHANNEL).count()),
-            ("Административные аккаунты", User.objects.exclude(platform_role="").count()),
+            ("Персонал", User.objects.exclude(platform_role="").count()),
         ]
     return panel(request, "dashboard", metrics=metrics, recent=PlatformReport.objects.filter(status="open")[:8])
 
