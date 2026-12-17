@@ -1,0 +1,50 @@
+<div data-contacts-results data-account-id="{{ request.user.pk }}">
+  {% if contacts %}
+    {% if query %}<h2 class="contacts-section-title">Мои контакты</h2>{% endif %}
+    <ul class="contact-list" aria-label="Мои контакты">
+      {% for contact in contacts %}
+        {% include 'messenger/_contact_row.html' with person=contact.user display_name=contact.display_name_ui avatar=contact.avatar_url_ui can_message=contact.can_message_ui saved=True %}
+      {% endfor %}
+    </ul>
+  {% elif not query %}
+    <p class="people-empty contacts-empty"><strong>Пока нет контактов</strong><span>Найдите человека по @username и добавьте его в список.</span></p>
+  {% endif %}
+
+  {% if search_results %}
+    <h2 class="contacts-section-title">Другие пользователи</h2>
+    <ul class="contact-list" aria-label="Другие пользователи">
+      {% for person in search_results %}
+        {% include 'messenger/_contact_row.html' with display_name=person.display_name_ui avatar=person.avatar_url_ui can_message=person.can_message_ui saved=False %}
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if channel_results %}
+    <h2 class="contacts-section-title">Сообщества</h2>
+    <ul class="contact-list" aria-label="Сообщества">
+      {% for channel in channel_results %}
+        <li class="contact-list-row">
+          <div class="contact-list-row__main contact-list-row__identity">
+            {% if channel.avatar %}
+              <img class="person-row__avatar" src="{{ channel.avatar.url }}" alt="" loading="lazy">
+            {% else %}
+              <span class="person-row__avatar person-row__avatar--fallback" aria-hidden="true">{% if channel.type == 'channel' %}К{% else %}Г{% endif %}</span>
+            {% endif %}
+            <span class="contact-list-row__label"><strong>{{ channel.title }}</strong><small>@{{ channel.username }}</small></span>
+          </div>
+          {% if channel.is_joined_ui %}
+            <a class="contacts-join" href="{% url 'messenger:chat' channel.pk %}">Открыть</a>
+          {% else %}
+            <form method="post" action="{% url 'messenger:join_public_chat' channel.username %}">
+              {% csrf_token %}<button class="contacts-join" type="submit">{% if channel.type == 'channel' %}Подписаться{% else %}Вступить{% endif %}</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if query and not contacts and not search_results and not channel_results %}
+    <p class="people-empty contacts-empty"><strong>Ничего не найдено</strong><span>Проверьте имя пользователя или попробуйте другой запрос.</span></p>
+  {% endif %}
+</div>

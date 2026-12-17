@@ -1,127 +1,45 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Новый чат — Sovietgram{% endblock %}
+{% block title %}Контакты — Sovietgram{% endblock %}
 {% block body_class %}contacts-body{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/messenger.css' %}">{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/messenger.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/contacts.css' %}?v={{ static_version }}">
+{% endblock %}
+
+{% block flash_messages %}{% endblock %}
 
 {% block content %}
-<div hidden aria-hidden="true">{% csrf_token %}</div>
 <main class="contacts-shell">
-  <section class="contacts-card contacts-card--telegram">
+  <section class="contacts-card contacts-card--telegram contacts-directory" aria-labelledby="contactsTitle">
     <header class="contacts-topbar contacts-topbar--compact">
-      <a class="icon-button" href="{% url 'messenger:home' %}" aria-label="Назад"><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></a>
-      <div>
-        <strong>Новый чат</strong>
-        <small>Люди и каналы по @username</small>
-      </div>
+      <a class="contacts-icon" href="{% url 'messenger:home' %}" aria-label="Назад"><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></a>
+      <h1 id="contactsTitle">Контакты</h1>
+      <a class="contacts-add" id="contactsAdd" href="{% url 'messenger:contacts' %}?focus=search">
+        <span class="tg-native-icon tg-native-icon--add-account" aria-hidden="true"></span><span>Добавить контакт</span>
+      </a>
     </header>
 
-    <div class="telegram-search-wrap">
-      <form class="telegram-search" method="get" action="{% url 'messenger:contacts' %}">
-        <span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span>
-        <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" data-global-search-url="{% url 'messenger:global_search' %}" placeholder="Поиск" autocomplete="off" {% if focus_search %}autofocus{% endif %}>
-        {% if query %}<a href="{% url 'messenger:contacts' %}" aria-label="Очистить поиск"><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></a>{% endif %}
-      </form>
-    </div>
+    <form class="contacts-search" id="contactsSearch" role="search" method="get" action="{% url 'messenger:contacts' %}">
+      <button class="contacts-icon" type="submit" aria-label="Найти"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span></button>
+      <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Имя контакта или @username" aria-label="Имя контакта или имя пользователя" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
+      <a class="contacts-icon" id="contactsClear" href="{% url 'messenger:contacts' %}" aria-label="Очистить поиск"{% if not query %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></a>
+    </form>
 
-    <section class="contacts-live-search" id="contactsLiveSearch" hidden aria-live="polite"></section>
-
-    <section class="telegram-actions">
-      <a href="{% url 'messenger:create_community' %}?type=group">
-        <span class="telegram-action-icon"><span class="tg-native-icon tg-native-icon--groups" aria-hidden="true"></span></span>
-        <span><strong>Новая группа</strong><small>Собрать несколько человек в одном чате</small></span>
-        <b>›</b>
-      </a>
-      <a href="{% url 'messenger:create_community' %}?type=channel">
-        <span class="telegram-action-icon"><span class="tg-native-icon tg-native-icon--channel" aria-hidden="true"></span></span>
-        <span><strong>Новый канал</strong><small>Публиковать записи для подписчиков</small></span>
-        <b>›</b>
-      </a>
-    </section>
-
-    {% if query %}
-      <section class="telegram-section">
-        <div class="telegram-section__title">Люди</div>
-        <div class="people-list people-list--flat">
-          {% for person in search_results %}
-            <article class="person-row person-row--telegram">
-              <a class="person-row__identity" data-user-profile href="{% url 'accounts:public_profile' person.username %}">
-                {% if person.avatar_url_ui %}
-                  <img class="person-row__avatar" src="{{ person.avatar_url_ui }}" alt="">
-                {% else %}
-                  <span class="person-row__avatar person-row__avatar--fallback">{{ person.initials }}</span>
-                {% endif %}
-                <span><strong>{{ person.display_name_ui }}</strong><small>@{{ person.username }}</small></span>
-              </a>
-              {% if person.can_message_ui %}
-                <form method="post" action="{% url 'messenger:start_chat' person.username %}">
-                  {% csrf_token %}<button class="telegram-row-button" type="submit">Написать</button>
-                </form>
-              {% endif %}
-            </article>
-          {% empty %}
-            <div class="people-empty">Никого не нашли.</div>
-          {% endfor %}
-        </div>
-      </section>
-
-      <section class="telegram-section">
-        <div class="telegram-section__title">Сообщества</div>
-        <div class="people-list people-list--flat">
-          {% for channel in channel_results %}
-            <article class="person-row person-row--telegram">
-              <span class="person-row__identity">
-                {% if channel.avatar %}
-                  <img class="person-row__avatar" src="{{ channel.avatar.url }}" alt="">
-                {% else %}
-                  <span class="person-row__avatar person-row__avatar--fallback">{% if channel.type == 'channel' %}К{% else %}Г{% endif %}</span>
-                {% endif %}
-                <span>
-                  <strong>{{ channel.title }}</strong>
-                  <small>@{{ channel.username }}{% if channel.description %} · {{ channel.description|truncatechars:60 }}{% endif %}</small>
-                </span>
-              </span>
-              {% if channel.is_joined_ui %}
-                <a class="telegram-row-button" href="{% url 'messenger:chat' channel.pk %}">Открыть</a>
-              {% else %}
-                <form method="post" action="{% url 'messenger:join_public_chat' channel.username %}">
-                  {% csrf_token %}<button class="telegram-row-button" type="submit">{% if channel.type == 'channel' %}Подписаться{% else %}Вступить{% endif %}</button>
-                </form>
-              {% endif %}
-            </article>
-          {% empty %}
-            <div class="people-empty">Сообществ по такому адресу нет.</div>
-          {% endfor %}
-        </div>
-      </section>
-    {% else %}
-      <section class="telegram-section telegram-section--contacts">
-        <div class="telegram-section__title">Контакты</div>
-        <div class="people-list people-list--flat">
-          {% for contact in contacts %}
-            <article class="person-row person-row--telegram">
-              <a class="person-row__identity" data-user-profile href="{% url 'accounts:public_profile' contact.user.username %}">
-                {% if contact.avatar_url_ui %}
-                  <img class="person-row__avatar" src="{{ contact.avatar_url_ui }}" alt="">
-                {% else %}
-                  <span class="person-row__avatar person-row__avatar--fallback">{{ contact.user.initials }}</span>
-                {% endif %}
-                <span><strong>{{ contact.display_name_ui }}</strong><small>@{{ contact.user.username }}</small></span>
-              </a>
-              {% if contact.can_message_ui %}
-                <form method="post" action="{% url 'messenger:start_chat' contact.user.username %}">
-                  {% csrf_token %}<button class="telegram-row-button" type="submit">Написать</button>
-                </form>
-              {% endif %}
-            </article>
-          {% empty %}
-            <div class="people-empty">Контактов пока нет. Поиск сверху быстрее бумажной картотеки.</div>
-          {% endfor %}
-        </div>
-      </section>
+    {% if messages %}
+      <div class="contacts-notices" role="status">
+        {% for message in messages %}<div>{{ message }}</div>{% endfor %}
+      </div>
     {% endif %}
+
+    <div id="contactsResults" aria-live="polite">
+      {% include 'messenger/_contacts_results.html' %}
+    </div>
+    <p class="people-empty contacts-error" id="contactsError" role="status" hidden>Не удалось загрузить результаты. Нажмите Enter, чтобы повторить поиск.</p>
   </section>
 </main>
 {% include 'accounts/_profile_overlay.html' %}
 {% endblock %}
+
+{% block extra_scripts %}<script src="{% static 'js/contacts.js' %}?v={{ static_version }}"></script>{% endblock %}

@@ -1,0 +1,29 @@
+<li class="contact-list-row">
+  {% if can_message %}
+    <form class="contact-list-row__main" method="post" action="{% url 'messenger:start_chat' person.username %}">
+      {% csrf_token %}
+      <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+      <button class="contact-list-row__identity" type="submit">
+        {% include 'messenger/_contact_identity.html' %}
+      </button>
+    </form>
+  {% else %}
+    <a class="contact-list-row__main contact-list-row__identity" data-user-profile href="{% url 'accounts:public_profile' person.username %}">
+      {% include 'messenger/_contact_identity.html' %}
+    </a>
+  {% endif %}
+  {% if can_message %}
+    <a class="contacts-icon" data-user-profile href="{% url 'accounts:public_profile' person.username %}" aria-label="Профиль @{{ person.username }}" title="Профиль">
+      <span class="tg-native-icon tg-native-icon--contacts tg-native-icon--compact" aria-hidden="true"></span>
+    </a>
+  {% endif %}
+  {% if not saved %}
+    <form method="post" action="{% url 'messenger:add_contact' person.username %}">
+      {% csrf_token %}
+      <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+      <button class="contacts-icon" type="submit" aria-label="Добавить @{{ person.username }} в контакты" title="Добавить в контакты">
+        <span class="tg-native-icon tg-native-icon--add tg-native-icon--compact" aria-hidden="true"></span>
+      </button>
+    </form>
+  {% endif %}
+</li>

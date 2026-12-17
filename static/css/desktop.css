@@ -1,6 +1,6 @@
 /* Sovietgram desktop workspace — Telegram-like proportions and hierarchy.
    This is the exact complement of the existing mobile breakpoint. */
-.desktop-new-chat, .desktop-sidebar-resizer { display: none; }
+.desktop-sidebar-resizer { display: none; }
 
 @media (min-width: 821px) and (min-height: 541px), (min-width: 1101px) {
   body {
@@ -59,25 +59,19 @@
     cursor: col-resize !important; user-select: none !important;
   }
 
-  /* Search, new conversation and folder rails. */
+  /* Search and folder rails. */
   body.app-body .sidebar .sidebar-searchbar {
     min-height: var(--sg-desktop-header-height); height: var(--sg-desktop-header-height);
     display: flex; flex: 0 0 auto; align-items: center; gap: 8px;
     padding: 8px 10px; border-bottom: 1px solid var(--line);
     background: var(--sg-desktop-surface);
   }
-  body.app-body .sidebar .sidebar-searchbar__menu,
-  .desktop-new-chat {
+  body.app-body .sidebar .sidebar-searchbar__menu {
     flex: 0 0 36px; width: 36px; height: 36px;
     color: var(--sg-desktop-secondary); border-radius: 8px;
   }
-  body.app-body .sidebar .sidebar-searchbar__menu:hover,
-  .desktop-new-chat:hover { background: var(--sg-desktop-hover); color: var(--sg-desktop-accent); }
-  .desktop-new-chat {
-    display: grid; place-items: center; text-decoration: none;
-    transition: background .12s ease, color .12s ease;
-  }
-  .desktop-new-chat svg, .desktop-empty-icon svg {
+  body.app-body .sidebar .sidebar-searchbar__menu:hover { background: var(--sg-desktop-hover); color: var(--sg-desktop-accent); }
+  .desktop-empty-icon svg {
     width: 22px; height: 22px; fill: none; stroke: currentColor;
     stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;
   }
@@ -371,11 +365,8 @@
   .community-profile__info-row strong, .community-profile__about p { font-size: 14px; }
   .contacts-body .contacts-card--telegram { width: min(560px,calc(100vw - 32px)); border-radius: 12px; }
   .contacts-topbar--compact strong { font-size: 17px; }
-  .telegram-actions strong, .person-row__identity strong { font-size: 14px; }
-  .telegram-actions small, .person-row__identity small { font-size: 12px; }
-  .telegram-row-button { font-size: 12px; min-height: 34px; }
 
-  .desktop-new-chat:focus-visible, .app-body .chat-row:focus-visible,
+  .app-body .chat-row:focus-visible,
   .app-body .sidebar-chat-filters button:focus-visible, .app-body .chat-folder-strip a:focus-visible {
     outline: 2px solid var(--sg-desktop-accent); outline-offset: -2px;
   }

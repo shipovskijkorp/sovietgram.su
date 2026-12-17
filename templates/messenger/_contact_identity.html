@@ -1,0 +1,6 @@
+{% if avatar %}
+  <img class="person-row__avatar" src="{{ avatar }}" alt="" loading="lazy">
+{% else %}
+  <span class="person-row__avatar person-row__avatar--fallback" aria-hidden="true">{{ person.initials }}</span>
+{% endif %}
+<span class="contact-list-row__label"><strong>{{ display_name }}</strong><small>@{{ person.username }}</small></span>

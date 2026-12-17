@@ -72,11 +72,13 @@
       if (meta) meta.content = theme === "dark" ? "#171412" : "#cc0000";
     })();
   </script>
+  {% block flash_messages %}
   {% if messages %}
     <div class="flash-stack" aria-live="polite">
       {% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}
     </div>
   {% endif %}
+  {% endblock %}
   {% if request.user.is_authenticated %}<div id="connectionStatus" class="connection-status" role="status" hidden></div>{% endif %}
   {% block content %}{% endblock %}
   {% if request.user.is_authenticated %}

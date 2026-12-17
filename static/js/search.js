@@ -4,14 +4,8 @@
   const chatRows = () => Array.from(document.querySelectorAll("[data-chat-row]"));
   const chatFilterEmpty = () => document.getElementById("chatFilterEmpty");
 
-  const peopleInput = document.getElementById("peopleSearchInput");
-  const contactsResults = document.getElementById("contactsLiveSearch");
-  const contactsCard = peopleInput ? peopleInput.closest(".contacts-card") : null;
-
   let sidebarTimer = 0;
   let sidebarController = null;
-  let contactsTimer = 0;
-  let contactsController = null;
 
   function toast(text) {
     if (typeof window.showToast === "function") window.showToast(text);
@@ -224,43 +218,6 @@
       });
       sidebarResults.appendChild(more);
     }
-  }
-
-  function renderContacts(payload) {
-    if (!contactsResults || !contactsCard) return;
-    contactsResults.replaceChildren();
-
-    const blocks = [
-      section("Чаты", payload.chats, (item) =>
-        resultRow({
-          href: item.url,
-          item: item,
-          title: item.title,
-          meta: item.username ? "@" + item.username + " · " + item.status : item.status,
-        })
-      ),
-      section("Люди", payload.people, (item) =>
-        resultRow({
-          href: item.profile_url,
-          item: item,
-          title: item.display_name,
-          meta: "@" + item.username + " · " + item.status,
-          profile: true,
-        })
-      ),
-      section("Сообщества", payload.communities, communityRow),
-    ].filter(Boolean);
-
-    if (!blocks.length) {
-      const empty = document.createElement("div");
-      empty.className = "global-search-empty";
-      empty.textContent = "Ничего не найдено.";
-      contactsResults.appendChild(empty);
-    } else {
-      blocks.forEach((block) => contactsResults.appendChild(block));
-    }
-    contactsResults.hidden = false;
-    contactsCard.classList.add("contacts-card--live-search");
   }
 
   const chatTools = document.getElementById("sidebarChatTools");
@@ -523,45 +480,4 @@
     sidebarResults.hidden = true;
   });
 
-  function resetContactsSearch() {
-    if (contactsController) contactsController.abort();
-    contactsController = null;
-    if (contactsResults) {
-      contactsResults.hidden = true;
-      contactsResults.replaceChildren();
-    }
-    if (contactsCard) contactsCard.classList.remove("contacts-card--live-search");
-  }
-
-  if (peopleInput) {
-    peopleInput.addEventListener("input", () => {
-      window.clearTimeout(contactsTimer);
-      const query = peopleInput.value.trim();
-      if (!query) {
-        resetContactsSearch();
-        return;
-      }
-      contactsTimer = window.setTimeout(async () => {
-        if (contactsController) contactsController.abort();
-        contactsController = new AbortController();
-        try {
-          const payload = await fetchSearch(peopleInput, contactsController);
-          if (payload && peopleInput.value.trim() === payload.query.trim()) renderContacts(payload);
-        } catch (error) {
-          if (error.name !== "AbortError") toast(error.message);
-        }
-      }, 180);
-    });
-
-    peopleInput.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        peopleInput.value = "";
-        resetContactsSearch();
-      }
-    });
-
-    if (peopleInput.value.trim()) {
-      peopleInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  }
 })();

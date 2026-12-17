@@ -49,3 +49,16 @@ class ContactNameTests(TestCase):
         self.assertEqual(self.client.post(self.url, {"alias":"x\x01"}).status_code, 400)
         self.assertEqual(self.client.post(self.url, {"alias":"x", "account_id":self.bob.pk}).status_code, 409)
         self.assertEqual(Contact.objects.get(owner=self.alice, user=self.bob).alias, "")
+
+    def test_fragment_search_reuses_saved_contact_and_omits_duplicate(self):
+        Contact.objects.create(owner=self.alice, user=self.bob, alias="Друг")
+        url = reverse("messenger:contacts")
+        fragment = self.client.get(url, {"q": "@alias_bob", "fragment": "1"})
+        self.assertContains(fragment, "Мои контакты")
+        self.assertContains(fragment, reverse("messenger:start_chat", args=[self.bob.username]), count=1)
+        self.assertNotContains(fragment, "Другие пользователи")
+        self.assertNotContains(fragment, "peopleSearchInput")
+        self.assertIn("no-store", fragment["Cache-Control"])
+        peer = Client()
+        peer.force_login(self.bob)
+        self.assertNotContains(peer.get(url, {"q": "Друг", "fragment": "1"}), "Мои контакты")

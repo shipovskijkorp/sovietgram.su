@@ -1125,13 +1125,28 @@ if (profileFromUrl && profileFromUrl.length <= 150) {
   void openUserProfile(`/u/${encodeURIComponent(profileFromUrl)}/`);
 }
 
+function handleProfileLink(event, link) {
+  if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey ||
+      event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  setProfileMenu(false);
+  void openUserProfile(link.href);
+}
+
+const contactsResults = document.getElementById("contactsResults");
+contactsResults?.addEventListener("click", (event) => {
+  handleProfileLink(event, event.target.closest("a[data-user-profile]"));
+});
 document.querySelectorAll("[data-user-profile]").forEach((link) => {
-  link.addEventListener("click", (event) => {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (typeof setProfileMenu === "function") setProfileMenu(false);
-    openUserProfile(link.href);
-  });
+  if (!contactsResults?.contains(link)) {
+    link.addEventListener("click", (event) => handleProfileLink(event, link));
+  }
+});
+
+document.getElementById("contactsDrawerEntry")?.addEventListener("click", (event) => {
+  if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    setProfileMenu(false);
+  }
 });
 
 userProfileClose?.addEventListener("click", () => {
@@ -1400,6 +1415,7 @@ function changePeerProfileContact() {
     {}, (payload, target) => {
       target.is_contact = Boolean(payload.is_contact);
       if (!target.is_contact) target.contact_alias = "";
+      document.dispatchEvent(new Event("sovietgram:contacts-changed"));
       void window.SovietgramSidebar?.refresh?.();
     });
 }
@@ -1411,6 +1427,7 @@ function renamePeerContact(reset = false) {
   void runPeerProfileAction(profile.rename_contact_url, {alias}, (payload, target) => {
     target.contact_alias = payload.contact_alias || "";
     target.contact_name = payload.contact_name;
+    document.dispatchEvent(new Event("sovietgram:contacts-changed"));
     void window.SovietgramSidebar?.refresh?.();
   });
 }
@@ -1424,6 +1441,7 @@ function changePeerProfileBlock() {
   }, (_payload, target) => {
     target.blocked_by_me = blocking;
     if (blocking) target.start_chat_url = "";
+    document.dispatchEvent(new Event("sovietgram:contacts-changed"));
     const conversation = document.querySelector(".conversation--chat");
     if (String(target.direct_chat?.id) === conversation?.dataset.chatId) window.location.reload();
   });

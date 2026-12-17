@@ -18,7 +18,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from apps.accounts.models import User
-from .models import Chat, ChatParticipant, Message, MessageAttachment, MessageReaction
+from .models import Chat, ChatParticipant, Contact, Message, MessageAttachment, MessageReaction
 from .services import get_or_create_direct_chat
 
 
@@ -1335,7 +1335,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
     def test_desktop_workspace_and_resizable_chat_list(self):
         self.go()
         self.visible("#desktopSidebarResizer")
-        self.visible("#desktopNewChat")
+        self.expect(self.page.locator("#desktopNewChat")).to_have_count(0)
         self.hidden("#mobileSearchToggle")
         self.hidden("#sidebarComposeButton")
         self.visible(".conversation-empty-hint")
@@ -1390,7 +1390,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.visible(".mobile-chat-title")
         self.hidden("#chatFilter")
         self.hidden(".conversation--empty")
-        self.visible("#sidebarComposeButton")
+        self.expect(self.page.locator("#sidebarComposeButton, #sidebarComposeMenu")).to_have_count(0)
         self.expect(self.page.locator(".sidebar")).to_have_css("display", "flex")
         self.assertLessEqual(self.page.locator(".app-shell").bounding_box()["width"], 390)
         self.click("#mobileSearchToggle")
@@ -1400,9 +1400,8 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#mobileSearchToggle")
         self.hidden("#chatFilter")
         self.hidden("#sidebarGlobalSearch")
-        self.click("#sidebarComposeButton")
-        self.visible("#sidebarComposeMenu")
-        self.click('#sidebarComposeMenu [data-community-open="group"]')
+        self.click("#profileMenuButton")
+        self.click('#profileMenu [data-community-open="group"]')
         self.visible("#communityWizard")
         self.page.locator("#communityWizard [data-community-close]:visible").first.click()
         self.hidden("#communityWizard")
@@ -1438,11 +1437,54 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#userProfileOverlay")
         self.click(".mobile-back")
         self.visible("#profileMenuButton")
-        self.visible("#sidebarComposeButton")
+        self.expect(self.page.locator("#sidebarComposeButton, #sidebarComposeMenu")).to_have_count(0)
         self.page.set_viewport_size({"width": 1360, "height": 900})
         self.visible("#chatFilter")
         self.hidden("#sidebarComposeButton")
         self.expect(self.page.locator(".sidebar > .sidebar__footer")).to_have_count(1)
+
+    def test_desktop_contacts_menu_search_and_start_chat(self):
+        Contact.objects.create(owner=self.owner, user=self.peer, alias="Алексей")
+        self.go(self.direct)
+        self.expect(self.page.locator("#desktopNewChat, #sidebarComposeButton, #sidebarComposeMenu")).to_have_count(0)
+        self.click("#profileMenuButton")
+        self.click("#contactsDrawerEntry")
+        self.expect(self.page.get_by_role("heading", name="Контакты", exact=True)).to_be_visible()
+        self.expect(self.page.locator(".contacts-directory a[href*='create']")).to_have_count(0)
+        self.visible('.contact-list-row button:has-text("Алексей")')
+        self.click("#contactsAdd")
+        search = self.page.locator("#peopleSearchInput")
+        self.expect(search).to_be_focused()
+        search.fill("алек")
+        self.expect(self.page.get_by_role("heading", name="Мои контакты")).to_be_visible()
+        self.click('[aria-label="Профиль @peer"]')
+        self.visible("#userProfileOverlay")
+        self.click("#userProfileClose")
+        self.hidden("#userProfileOverlay")
+        search.press("Escape")
+        self.expect(search).to_have_value("")
+        self.hidden(".contacts-section-title")
+        self.click('.contact-list-row button:has-text("Алексей")')
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:chat", args=[self.direct.pk]))
+        self.visible(".conversation--chat")
+
+    def test_mobile_contacts_menu_add_and_back(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.go()
+        self.click("#profileMenuButton")
+        self.click("#contactsDrawerEntry")
+        self.visible(".contacts-empty")
+        self.assertAlmostEqual(self.page.locator(".contacts-directory").bounding_box()["width"], 390, delta=1)
+        self.click("#contactsAdd")
+        self.page.locator("#peopleSearchInput").fill("@other")
+        self.expect(self.page.get_by_role("heading", name="Другие пользователи")).to_be_visible()
+        self.click('[aria-label="Добавить @other в контакты"]')
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:contacts"))
+        self.visible('.contact-list-row button:has-text("@other")')
+        self.assertTrue(Contact.objects.filter(owner=self.owner, user=self.other).exists())
+        self.click('.contacts-topbar a[aria-label="Назад"]')
+        self.visible("#profileMenuButton")
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:home"))
 
     def test_native_select_colors_follow_account_theme(self):
         from apps.accounts.two_factor import encrypt_secret

@@ -32,11 +32,6 @@
         <span class="tg-native-icon tg-native-icon--search sidebar-searchbar__icon" aria-hidden="true"></span>
         <input id="chatFilter" type="search" maxlength="120" data-global-search-url="{% url 'messenger:global_search' %}{% if show_archived %}?archived=1{% elif active_folder %}?folder={{ active_folder.pk }}{% endif %}" placeholder="{% if show_archived %}Поиск в архиве{% else %}Поиск{% endif %}" autocomplete="off">
       </label>
-      {% if not show_archived %}
-      <a class="desktop-new-chat" id="desktopNewChat" href="{% url 'messenger:contacts' %}?focus=search" title="Новый чат" aria-label="Новый чат">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9m-4 12 2.8-.6L21 7l-4-4-8 8.2-.6 2.8L10 16Zm5.5-11.5 4 4"/></svg>
-      </a>
-      {% endif %}
       <button type="button" class="mobile-search-toggle" id="mobileSearchToggle" aria-label="Поиск" aria-expanded="false" aria-controls="chatFilter sidebarGlobalSearch">
         <svg class="mobile-search-open" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
         <svg class="mobile-search-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -92,24 +87,6 @@
       </div>
     </div>
     {% include 'messenger/_chat_list.html' %}
-    {% if not show_archived %}
-    <div class="sidebar-compose mobile-compose">
-      <button type="button" id="sidebarComposeButton" class="compose-button--floating" aria-label="Новый чат" title="Новый чат" aria-controls="sidebarComposeMenu" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4-12 12-5 1 1-5ZM14 6l4 4"/></svg>
-      </button>
-      <div class="sidebar-compose-menu" id="sidebarComposeMenu" hidden>
-        <a href="{% url 'messenger:contacts' %}?focus=search">
-          <span class="sidebar-compose-menu__icon"><span class="tg-native-icon tg-native-icon--contacts" aria-hidden="true"></span></span><span><strong>Новый чат</strong><small>Найти пользователя</small></span>
-        </a>
-        <a href="{% url 'messenger:create_community' %}?type=group" data-community-open="group">
-          <span class="sidebar-compose-menu__icon"><span class="tg-native-icon tg-native-icon--groups" aria-hidden="true"></span></span><span><strong>Новая группа</strong><small>Общая переписка</small></span>
-        </a>
-        <a href="{% url 'messenger:create_community' %}?type=channel" data-community-open="channel">
-          <span class="sidebar-compose-menu__icon"><span class="tg-native-icon tg-native-icon--channel" aria-hidden="true"></span></span><span><strong>Новый канал</strong><small>Публикации и подписчики</small></span>
-        </a>
-      </div>
-    </div>
-    {% endif %}
 
     <footer class="sidebar__footer">
       <a class="account-mini" href="{% url 'accounts:public_profile' request.user.username %}" data-user-profile data-self-profile title="Открыть профиль">
@@ -1210,6 +1187,7 @@
   </div>
 
   <nav class="profile-drawer__nav profile-drawer__nav--telegram" aria-label="Главное меню">
+    <a href="{% url 'messenger:contacts' %}" id="contactsDrawerEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/></svg><strong>Контакты</strong></a>
     <a href="{% url 'messenger:community_directory' %}" id="communityDirectoryEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><strong>Каталог сообществ</strong></a>
     <a id="archiveDrawerEntry" href="{% url 'messenger:home' %}?archived=1"{% if archived_count and not request.user.archive_in_main_menu %} hidden{% endif %}><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg><strong>Архив</strong><b id="archiveDrawerBadge"{% if not archived_unread_count %} hidden{% endif %}>{{ archived_unread_count }}</b></a>
     <a href="{% url 'messenger:my_join_requests' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3"/><path d="M3 20v-2a7 7 0 0 1 11-5.7M15 16l2.5 2.5L22 14"/></svg><strong>Мои заявки</strong></a>
@@ -1219,7 +1197,6 @@
     <a href="{% url 'accounts:public_profile' request.user.username %}" data-user-profile data-self-profile><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/></svg><strong>Мой профиль</strong></a>
     <a href="{% url 'messenger:create_community' %}?type=group" data-community-open="group"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6M18 13a5 5 0 0 1 4 5v2"/></svg><strong>Создать группу</strong></a>
     <a href="{% url 'messenger:create_community' %}?type=channel" data-community-open="channel"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10v4a2 2 0 0 0 2 2h4l10 4V4L9 8H5a2 2 0 0 0-2 2ZM8 16l2 5h3l-2-5M9 8v8"/></svg><strong>Создать канал</strong></a>
-    <a href="{% url 'messenger:contacts' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/></svg><strong>Контакты</strong></a>
     <a href="{% url 'messenger:calls' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2z"/></svg><strong>Звонки</strong></a>
     <a href="{% url 'messenger:saved_messages' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg><strong>Избранное</strong></a>
     {% if request.user.platform_role %}<a href="{% url 'administration:dashboard' %}" id="platformAdminEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v6c0 4.5-3.1 7.5-8 9-4.9-1.5-8-4.5-8-9V6zM8.5 12l2.3 2.3 4.7-4.7"/></svg><strong>Администрирование</strong></a>{% endif %}

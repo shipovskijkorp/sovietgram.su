@@ -1889,16 +1889,26 @@ def global_search(request):
 
 
 @login_required
+@require_GET
+@never_cache
+@rate_limit("global_search")
 def contacts(request):
     query = request.GET.get("q", "").strip().lstrip("@")[:150]
     contact_links = list(
-        Contact.objects.filter(owner=request.user)
+        Contact.objects.filter(owner=request.user, user__is_active=True)
         .select_related("user")
         .order_by("user__username")
     )
     contact_ids = {item.user_id for item in contact_links}
-    aliases = {item.user_id: item.alias for item in contact_links if item.alias}
     contact_links.sort(key=lambda item: (item.alias or item.user.display_name).casefold())
+    if query:
+        needle = query.casefold()
+        contact_links = [
+            item for item in contact_links
+            if any(needle in value.casefold() for value in (
+                item.user.username, item.alias, item.user.display_name
+            ))
+        ]
     for item in contact_links:
         item.display_name_ui = item.alias or item.user.display_name
         item.avatar_url_ui = (
@@ -1915,15 +1925,12 @@ def contacts(request):
     channel_results = []
     if query:
         user_results = list(
-            User.objects.filter(is_active=True).filter(
-                Q(username__icontains=query) |
-                Q(pk__in=[pk for pk, alias in aliases.items() if query.casefold() in alias.casefold()])
-            ).exclude(pk=request.user.pk)
+            User.objects.filter(is_active=True, username__icontains=query)
+            .exclude(pk__in=contact_ids | {request.user.pk})
             .order_by("username")[:30]
         )
         for user in user_results:
-            user.is_contact_ui = user.pk in contact_ids
-            user.display_name_ui = contact_display_name(request.user, user, aliases)
+            user.display_name_ui = user.display_name
             user.avatar_url_ui = (
                 user.avatar_url
                 if user.avatar and privacy_allows(user, request.user, "profile_photo")
@@ -1955,7 +1962,7 @@ def contacts(request):
 
     return render(
         request,
-        "messenger/contacts.html",
+        "messenger/_contacts_results.html" if request.GET.get("fragment") == "1" else "messenger/contacts.html",
         {
             "contacts": contact_links,
             "query": query,
