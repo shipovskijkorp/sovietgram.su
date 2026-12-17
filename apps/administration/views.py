@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import Http404, HttpResponseBadRequest, HttpResponse
+from django.http import Http404, HttpResponseBadRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -273,11 +273,13 @@ def visible_target(request, kind, pk):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def submit_report(request, kind, pk):
-    target, label = visible_target(request, kind, pk)
+    _, label = visible_target(request, kind, pk)
+    ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
     error = ""
     if request.method == "POST":
         if request.POST.get("account_id") != str(request.user.pk):
-            return HttpResponse("Аккаунт изменился.", status=409)
+            error = "Аккаунт изменился."
+            return JsonResponse({"ok": False, "error": error}, status=409) if ajax else HttpResponse(error, status=409)
         reason = request.POST.get("reason", "")
         details = request.POST.get("details", "").strip()
         if reason not in PlatformReport.Reason.values or len(details) > 1000:
@@ -285,17 +287,24 @@ def submit_report(request, kind, pk):
         else:
             with transaction.atomic():
                 actor = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk, is_active=True)
-                target, label = visible_target(request, kind, pk)
-                existing = PlatformReport.objects.filter(reporter=actor, kind=kind, target_id=pk, status="open").first()
-                if existing:
+                _, label = visible_target(request, kind, pk)
+                if PlatformReport.objects.filter(reporter=actor, kind=kind, target_id=pk, status="open").exists():
+                    if ajax:
+                        return JsonResponse({"ok": True, "message": "Жалоба уже отправлена."})
                     return redirect("administration:my_reports")
                 if PlatformReport.objects.filter(reporter=actor, created_at__gte=timezone.now()-timedelta(hours=1)).count() >= 10:
-                    return HttpResponse("Лимит жалоб: 10 за час.", status=429)
+                    error = "Лимит жалоб: 10 за час."
+                    return JsonResponse({"ok": False, "error": error}, status=429) if ajax else HttpResponse(error, status=429)
                 PlatformReport.objects.create(reporter=actor, kind=kind, target_id=pk, target_label=label[:180], reason=reason, details=details)
+            if ajax:
+                return JsonResponse({"ok": True, "message": "Жалоба отправлена."})
             messages.success(request, "Жалоба отправлена.")
             return redirect("administration:my_reports")
-    return render(request, "administration/report.html", {
-        "label":label, "kind":kind, "reasons":PlatformReport.Reason.choices, "error":error,
+        if ajax:
+            return JsonResponse({"ok": False, "error": error}, status=400)
+    template = "administration/_report_form.html" if request.GET.get("fragment") == "1" else "administration/report.html"
+    return render(request, template, {
+        "label": label, "kind": kind, "reasons": PlatformReport.Reason.choices, "error": error,
     }, status=400 if error else 200)
 
 

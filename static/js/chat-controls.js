@@ -1038,6 +1038,15 @@
       return;
     }
 
+    const reportLink = target.closest("#chatMenu a[data-report-open]");
+    if (reportLink && event.button === 0 && !event.ctrlKey && !event.metaKey &&
+        !event.shiftKey && !event.altKey && window.SovietgramReports?.open(reportLink.href, chatMenuButton)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setChatMenu(false);
+      return;
+    }
+
     const muteDurationOption = target.closest("[data-chat-mute-duration]");
     if (muteDurationOption) {
       event.preventDefault();
@@ -1167,7 +1176,10 @@
         copyText(messageLink(article)).then(() => notify("Ссылка скопирована. Доступ только у участников чата.")).catch(error => notify(error.message));
       }
       if (action === "report" && !isOwn(article) && /^\d+$/.test(article.dataset.messageId || "")) {
-        window.location.assign(actionButton.dataset.reportTemplate.replace(/\/0\/$/, "/" + article.dataset.messageId + "/"));
+        const url = actionButton.dataset.reportTemplate.replace(/\/0\/$/, "/" + article.dataset.messageId + "/");
+        if (!window.SovietgramReports?.open(url, article.querySelector(".message-action-trigger"))) {
+          window.location.assign(url);
+        }
       }
       if (action === "save-sticker" && !chatProtected) {
         window.SovietgramStickers?.openIncoming?.(article.querySelector("[data-sticker-attachment]"));

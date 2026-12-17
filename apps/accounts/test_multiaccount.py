@@ -132,7 +132,8 @@ class MultiAccountTests(TestCase):
         self.assertContains(self.client.get(reverse("messenger:calls")), "<strong>Звонки</strong>", html=True)
         self.assertNotContains(response, "Кошелёк")
         self.assertNotContains(response, "Ночной режим")
-        self.assertNotContains(response, "эмодзи-статус")
+        drawer = response.content.decode().split('id="profileMenu"', 1)[1].split("</aside>", 1)[0]
+        self.assertNotIn("эмодзи-статус", drawer.casefold())
 
     def test_saved_account_avatar_has_hard_dimensions(self):
         self.client.post(

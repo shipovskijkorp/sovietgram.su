@@ -1,0 +1,13 @@
+<div data-report-content>
+  <p class="report-target">{{ label }}</p>
+  <p class="report-explanation">Жалоба будет доступна модераторам. {% if kind == 'message' %}Они смогут увидеть текст указанного сообщения, пока оно существует, но не всю переписку. {% endif %}Не добавляйте пароли и лишние личные данные.</p>
+  {% if error %}<div class="form-alert" role="status">{{ error }}</div>{% endif %}
+  <form method="post" class="auth-form" data-report-form>
+    {% csrf_token %}
+    <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+    <label class="field"><span>Причина</span><select name="reason" required>{% for value, name in reasons %}<option value="{{ value }}">{{ name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Дополнительная информация</span><textarea name="details" maxlength="1000" rows="5"></textarea></label>
+    <p class="form-alert" data-report-error role="status" hidden></p>
+    <button class="primary-button" type="submit">Отправить жалобу</button>
+  </form>
+</div>

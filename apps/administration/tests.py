@@ -209,6 +209,29 @@ class PlatformAdministrationTests(TestCase):
         ])
         self.assertEqual(self.report("user",self.outside).status_code,429)
 
+    def test_report_overlay_keeps_target_checks_csrf_and_idempotency(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.member)
+        endpoint = self.route("submit_report", "message", self.reported.pk)
+        fragment = client.get(endpoint, {"fragment": "1"})
+        self.assertContains(fragment, "data-report-form")
+        self.assertContains(fragment, f"Сообщение #{self.reported.pk}")
+        self.assertNotContains(fragment, "<html")
+        self.assertIn("no-store", fragment["Cache-Control"])
+        headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        data = {"account_id": self.member.pk, "reason": "spam", "details": "Report overlay"}
+        self.assertEqual(client.post(endpoint, data, **headers).status_code, 403)
+        headers["HTTP_X_CSRFTOKEN"] = client.cookies["csrftoken"].value
+        self.assertEqual(client.post(endpoint, {**data, "account_id": self.peer.pk}, **headers).status_code, 409)
+        self.assertEqual(client.post(endpoint, {**data, "reason": "invalid"}, **headers).status_code, 400)
+        self.assertEqual(client.post(endpoint, data, **headers).json()["message"], "Жалоба отправлена.")
+        self.assertEqual(client.post(endpoint, data, **headers).json()["message"], "Жалоба уже отправлена.")
+        self.assertEqual(PlatformReport.objects.filter(reporter=self.member, target_id=self.reported.pk).count(), 1)
+        outsider = self.client_for(self.outside)
+        self.assertEqual(outsider.get(endpoint, {"fragment": "1"}).status_code, 404)
+        self.assertEqual(outsider.post(endpoint, {**data, "account_id": self.outside.pk},
+                                       HTTP_X_REQUESTED_WITH="XMLHttpRequest").status_code, 404)
+
     def test_moderator_can_only_view_and_delete_reported_message(self):
         self.assertEqual(self.report().status_code,302)
         row = PlatformReport.objects.get()

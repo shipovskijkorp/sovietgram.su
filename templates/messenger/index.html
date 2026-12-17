@@ -177,8 +177,8 @@
         <div class="conversation-header__actions">
           <button class="icon-button conversation-header__search" id="chatSearchToggle" type="button" title="Поиск в чате" aria-label="Поиск"><span class="tg-native-icon tg-native-icon--search" aria-hidden="true"></span></button>
           <div class="chat-menu-control">
-            <button class="icon-button conversation-header__profile" id="chatMenuButton" type="button" title="Меню чата" aria-label="Меню чата" aria-expanded="false">⋮</button>
-            <div class="chat-menu{% if selected_chat.type == 'private' and not selected_chat.is_saved_ui %} chat-menu--telegram{% endif %}" id="chatMenu" hidden>
+            <button class="icon-button conversation-header__profile" id="chatMenuButton" type="button" title="Меню чата" aria-label="Меню чата" aria-expanded="false" aria-controls="chatMenu">⋮</button>
+            <div class="chat-menu chat-menu--telegram" id="chatMenu" hidden>
               <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
                 {% csrf_token %}
                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -218,7 +218,6 @@
               </form>
               <div class="chat-menu__separator"></div>
               {% if selected_chat.type == 'private' and not selected_chat.is_saved_ui %}
-                <a href="{% url 'administration:submit_report' 'user' selected_chat.other_user.pk %}"><span class="tg-native-icon tg-native-icon--info" aria-hidden="true"></span>Пожаловаться на пользователя</a>
                 <button type="button" data-chat-menu-mute aria-expanded="false" aria-controls="chatMuteOptions">
                   <span class="tg-native-icon tg-native-icon--mute" aria-hidden="true"></span>
                   <span class="chat-menu__label">{% if active_membership.notifications_muted %}Включить уведомления{% else %}Выключить уведомления{% endif %}</span>
@@ -241,44 +240,34 @@
                   <span class="tg-native-icon tg-native-icon--file" aria-hidden="true"></span>
                   <span class="chat-menu__label">Экспорт истории чата</span>
                 </a>
-                <button type="button" data-clear-chat-history>
-                  <span class="tg-native-icon tg-native-icon--clear" aria-hidden="true"></span>
-                  <span class="chat-menu__label">Очистить историю</span>
-                </button>
-                <button class="chat-menu__danger" type="button" data-delete-chat>
-                  <span class="tg-native-icon tg-native-icon--clear" aria-hidden="true"></span>
-                  <span class="chat-menu__label">Удалить чат</span>
-                </button>
               {% else %}
-                <button type="button" data-open-chat-search><span class="tg-native-icon tg-native-icon--search" aria-hidden="true"></span>Поиск</button>
-                <button type="button" {% if selected_chat.type == 'private' %}data-open-chat-info{% else %}data-community-profile-open{% endif %}><span class="tg-native-icon tg-native-icon--info" aria-hidden="true"></span>{% if selected_chat.type == 'private' %}Информация{% else %}Профиль сообщества{% endif %}</button>
+                <button type="button" data-open-chat-search><span class="tg-native-icon tg-native-icon--search" aria-hidden="true"></span><span class="chat-menu__label">Поиск</span></button>
+                <button type="button" {% if selected_chat.type == 'private' %}data-open-chat-info{% else %}data-community-profile-open{% endif %}><span class="tg-native-icon tg-native-icon--info" aria-hidden="true"></span><span class="chat-menu__label">{% if selected_chat.type == 'private' %}Информация{% else %}Профиль сообщества{% endif %}</span></button>
                 {% if selected_chat.type != 'private' and active_membership.role != 'member' %}
-                <button type="button" data-open-community-settings><span class="tg-native-icon tg-native-icon--settings" aria-hidden="true"></span>Управление</button>
+                <button type="button" data-open-community-settings><span class="tg-native-icon tg-native-icon--settings" aria-hidden="true"></span><span class="chat-menu__label">Управление</span></button>
                 {% endif %}
                 <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
                   {% csrf_token %}<input type="hidden" name="action" value="mute">
-                  <button type="submit"><span class="tg-native-icon tg-native-icon--mute" aria-hidden="true"></span>{% if active_membership.notifications_muted %}Включить уведомления{% else %}Выключить уведомления{% endif %}</button>
+                  <button type="submit"><span class="tg-native-icon tg-native-icon--mute" aria-hidden="true"></span><span class="chat-menu__label">{% if active_membership.notifications_muted %}Включить уведомления{% else %}Выключить уведомления{% endif %}</span></button>
                 </form>
-                {% if selected_chat.type != 'private' %}<a href="{% url 'administration:submit_report' 'community' selected_chat.pk %}"><span class="tg-native-icon tg-native-icon--info" aria-hidden="true"></span>Пожаловаться на сообщество</a>{% endif %}
-                <button type="button" data-select-messages><span class="chat-menu__select-icon" aria-hidden="true">✓</span>Выбрать сообщения</button>
-                <div class="chat-menu__separator"></div>
-                <button type="button" data-clear-chat-history><span class="tg-native-icon tg-native-icon--clear" aria-hidden="true"></span>Очистить историю</button>
-                {% if not selected_chat.is_saved_ui %}
+                <button type="button" data-select-messages><span class="chat-menu__select-icon" aria-hidden="true">✓</span><span class="chat-menu__label">Выбрать сообщения</span></button>
+              {% endif %}
+              {% if not selected_chat.is_saved_ui %}
+                <a href="{% if selected_chat.type == 'private' %}{% url 'administration:submit_report' 'user' selected_chat.other_user.pk %}{% else %}{% url 'administration:submit_report' 'community' selected_chat.pk %}{% endif %}" data-report-open aria-haspopup="dialog">
+                  <span class="archive-menu-svg" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 21V4m0 1c6-5 8 5 14 0v11c-6 5-8-5-14 0"/></svg></span>
+                  <span class="chat-menu__label">Пожаловаться</span>
+                </a>
+              {% endif %}
+              <div class="chat-menu__separator"></div>
+              <button type="button" data-clear-chat-history>
+                <span class="tg-native-icon tg-native-icon--clear" aria-hidden="true"></span>
+                <span class="chat-menu__label">Очистить историю</span>
+              </button>
+              {% if not selected_chat.is_saved_ui %}
                 <button class="chat-menu__danger" type="button" data-delete-chat>
                   <span class="tg-native-icon {% if selected_chat.type == 'private' %}tg-native-icon--clear{% else %}tg-native-icon--leave{% endif %}" aria-hidden="true"></span>
-                  {% if selected_chat.type == 'private' %}
-                    Удалить чат
-                  {% elif active_membership.role == 'owner' and selected_chat.type == 'channel' %}
-                    Удалить канал
-                  {% elif active_membership.role == 'owner' %}
-                    Удалить группу
-                  {% elif selected_chat.type == 'channel' %}
-                    Покинуть канал
-                  {% else %}
-                    Покинуть группу
-                  {% endif %}
+                  <span class="chat-menu__label">{% if selected_chat.type == 'private' %}Удалить чат{% elif active_membership.role == 'owner' and selected_chat.type == 'channel' %}Удалить канал{% elif active_membership.role == 'owner' %}Удалить группу{% elif selected_chat.type == 'channel' %}Покинуть канал{% else %}Покинуть группу{% endif %}</span>
                 </button>
-                {% endif %}
               {% endif %}
             </div>
           </div>
@@ -1321,6 +1310,7 @@
 
 {% include 'accounts/_profile_overlay.html' %}
 {% include 'messenger/_contacts_dialog.html' %}
+{% include 'administration/_report_dialog.html' %}
 {% include 'messenger/_community_directory_dialog.html' %}
 {% include 'accounts/_settings_overlay.html' %}
 
@@ -1360,6 +1350,7 @@
 
 {% block extra_scripts %}
 <script src="{% static 'js/contacts.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/report-dialog.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/community-directory.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/send-retry.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/durable-outbox.js' %}?v={{ static_version }}"></script>

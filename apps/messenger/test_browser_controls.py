@@ -1327,9 +1327,15 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.go(self.direct)
         self.page.locator(f'.message[data-message-id="{reported.pk}"]').click(button="right")
         self.click('[data-message-action="report"]')
-        self.page.locator('select[name="reason"]').select_option("spam")
-        self.page.locator('textarea[name="details"]').fill("Browser report")
-        self.page.get_by_role("button",name="Отправить жалобу").click()
+        self.visible("#reportDialog[open]")
+        self.expect(self.page.locator("#reportDialog .report-target")).to_contain_text(f"Сообщение #{reported.pk}")
+        self.page.locator('#reportDialog select[name="reason"]').select_option("spam")
+        self.page.locator('#reportDialog textarea[name="details"]').fill("Browser report")
+        self.page.get_by_role("button", name="Отправить жалобу").click()
+        self.hidden("#reportDialog")
+        self.expect(self.page.locator("#toast")).to_have_text("Жалоба отправлена.")
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:chat", args=[self.direct.pk]))
+        self.page.goto(self.live_server_url + reverse("administration:my_reports"), wait_until="domcontentloaded")
         self.expect(self.page.get_by_role("heading",name="Мои жалобы")).to_be_visible()
         self.go()
         self.click("#profileMenuButton")
@@ -1919,3 +1925,66 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#settingsMenu")
         self.click('#telegramSettings .tg-settings-topbar [data-settings-close]')
         self.hidden("#telegramSettings")
+
+    def test_chat_header_menu_report_overlay_aligns_and_keeps_draft(self):
+        from apps.administration.models import PlatformReport
+
+        for width, height in ((1360, 900), (390, 844)):
+            self.page.set_viewport_size({"width": width, "height": height})
+            for chat, kind, target, label in (
+                (self.direct, "user", self.peer.pk, "@peer"),
+                (self.group, "community", self.group.pk, self.group.title),
+                (self.channel, "community", self.channel.pk, self.channel.title),
+            ):
+                with self.subTest(width=width, chat=chat.type):
+                    path = reverse("messenger:chat", args=[chat.pk])
+                    current_url = self.live_server_url + path
+                    self.page.goto(current_url, wait_until="domcontentloaded")
+                    draft = self.page.locator("#messageInput")
+                    draft.fill("Stay in this chat")
+                    self.click("#chatMenuButton")
+                    self.visible("#chatMenu")
+                    menu = self.page.locator("#chatMenu")
+                    report = menu.get_by_role("link", name="Пожаловаться")
+                    self.expect(report).to_have_attribute("href", reverse("administration:submit_report", args=[kind, target]))
+                    self.expect(report).to_have_css("display", "grid")
+                    self.expect(report).to_have_css("text-decoration-line", "none")
+                    self.expect(report).to_have_css("min-height", "39px" if width == 1360 else "44px")
+                    self.expect(menu.locator("[data-report-open] + .chat-menu__separator + [data-clear-chat-history]")).to_be_visible()
+                    alignment = menu.locator(".chat-menu__label:visible").evaluate_all("""labels => labels.map(label => ({
+                        left: label.getBoundingClientRect().left,
+                        align: getComputedStyle(label).textAlign,
+                    }))""")
+                    self.assertGreater(len(alignment), 10)
+                    self.assertLess(max(item["left"] for item in alignment) - min(item["left"] for item in alignment), 1)
+                    self.assertTrue(all(item["align"] in {"left", "start"} for item in alignment))
+                    report.click()
+                    self.visible("#reportDialog[open]")
+                    self.hidden("#chatMenu")
+                    self.expect(self.page).to_have_url(current_url)
+                    self.expect(self.page.locator("#reportDialog .report-target")).to_have_text(label)
+                    self.page.locator('#reportDialog select[name="reason"]').select_option("spam")
+                    self.page.locator('#reportDialog textarea[name="details"]').fill(f"Test {chat.type}")
+                    self.click('#reportDialog button[type="submit"]')
+                    self.hidden("#reportDialog")
+                    self.expect(self.page.locator("#toast")).to_have_text(
+                        "Жалоба отправлена." if width == 1360 else "Жалоба уже отправлена."
+                    )
+                    self.expect(self.page).to_have_url(current_url)
+                    self.expect(draft).to_have_value("Stay in this chat")
+                    self.expect(self.page.locator("#chatMenuButton")).to_be_focused()
+                    self.assertEqual(PlatformReport.objects.filter(
+                        reporter=self.owner, kind=kind, target_id=target, details=f"Test {chat.type}",
+                    ).count(), 1)
+
+    def test_report_overlay_escape_does_not_close_peer_profile(self):
+        self.go(self.direct)
+        self.menu("[data-user-profile]")
+        self.visible("#userProfileOverlay")
+        self.click("#userProfileMore")
+        self.click("#userProfileReport")
+        self.visible("#reportDialog[open]")
+        self.expect(self.page.locator("#reportDialog .report-target")).to_have_text("@peer")
+        self.page.keyboard.press("Escape")
+        self.hidden("#reportDialog")
+        self.visible("#userProfileOverlay")
