@@ -1,0 +1,54 @@
+  <div class="auth-heading"><p class="eyebrow">Папки чатов</p><h1>{{ folder.name }}</h1></div>
+  {% if error %}<p role="alert" class="form-alert">{{ error }}</p>{% endif %}
+  {% url 'messenger:folder_share_manage' folder.pk as manage_url %}
+  <section class="folder-share-links" aria-label="Ссылки-приглашения">
+    {% for invite in links %}
+    <a class="folder-share-item" href="{{ manage_url }}?link={{ invite.pk }}" data-folder-share-nav{% if invite.pk == selected_link.pk %} aria-current="true"{% endif %}>
+      <span><strong>{{ invite.name|default:"Ссылка-приглашение" }}</strong><small>Чатов: {{ invite.chat_ids|length }}</small></span><span class="folder-share-chevron" aria-hidden="true">›</span>
+    </a>
+    {% empty %}<p class="micro-copy">В этой папке пока нет ссылок.</p>{% endfor %}
+    {% if selected_link and can_create %}<a class="storage-secondary" href="{{ manage_url }}" data-folder-share-nav>Создать другую ссылку</a>{% endif %}
+  </section>
+  {% if selected_link %}<section class="folder-share-link">
+    <strong>{{ selected_link.name|default:"Ссылка-приглашение" }}</strong>
+    <input id="folderShareUrl" data-folder-share-url aria-label="Ссылка на папку" readonly value="{{ share_url }}">
+    <div class="folder-share-actions">
+      <button type="button" class="storage-secondary" id="folderShareCopy" data-folder-share-copy hidden>Копировать ссылку</button>
+      <a href="{% url 'messenger:shared_folder' selected_link.token %}"{% if share_dialog %} target="_blank" rel="noopener"{% endif %}>Предпросмотр</a>
+      <a href="{{ manage_url }}?link={{ selected_link.pk }}&amp;qr=1"{% if share_dialog %} target="_blank" rel="noopener"{% endif %}>QR-код</a>
+    </div>
+    <p id="folderShareCopyStatus" data-folder-share-copy-status role="status" class="micro-copy"></p>
+    {% if unavailable_count %}<p class="micro-copy">Не в текущем выборе: {{ unavailable_count }}. Проверьте перечень чатов перед сохранением.</p>{% endif %}
+  </section>{% endif %}
+  {% if not explicit %}<p class="micro-copy">Чтобы поделиться папкой или изменить список чатов по ссылке, уберите из папки автоматические фильтры и исключения.</p>{% endif %}
+  {% if selected_link or can_create %}
+  <form method="post" class="folder-share-form">
+    {% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><input type="hidden" name="revision" value="{{ folder.revision }}">
+    {% if selected_link %}<input type="hidden" name="link_id" value="{{ selected_link.pk }}">{% endif %}
+    <label class="folder-share-name">Название ссылки <small>(только для вас)</small><input type="text" name="name" maxlength="64" value="{% if request.method == 'POST' and request.POST.name != None %}{{ request.POST.name }}{% else %}{{ selected_link.name }}{% endif %}" placeholder="Ссылка-приглашение"></label>
+    {% if explicit %}
+    <div class="folder-share-actions">
+      <strong>Чаты по ссылке</strong>
+      {% if available %}<button type="button" class="storage-secondary" data-folder-share-toggle hidden>Выбрать все</button>{% endif %}
+    </div>
+    <p class="micro-copy">По ссылке можно вступить в выбранные чаты, включая приватные.</p>
+    <div class="folder-share-items">
+      {% for chat in available %}
+      <label class="folder-share-item">
+        <input type="checkbox" name="chat_ids" value="{{ chat.pk }}"{% if chat.selected %} checked{% endif %}>
+        <span><strong>{{ chat.title|default:chat.username }}</strong><small>{% if chat.username %}@{{ chat.username }}{% else %}Приватный чат{% endif %} · {% if chat.type == 'channel' %}Канал{% else %}Группа{% endif %}</small></span>
+      </label>
+      {% empty %}<p class="micro-copy">В папке нет групп или каналов, которыми можно поделиться.</p>{% endfor %}
+    </div>
+    {% if selected_link %}<button class="primary-button" type="submit" name="action" value="edit"{% if not available %} disabled{% endif %}>Сохранить ссылку</button>{% else %}<button class="primary-button" type="submit" name="action" value="create"{% if not available %} disabled{% endif %}>Создать ссылку</button>{% endif %}
+    {% endif %}
+    {% if selected_link %}<button class="storage-secondary" type="submit" name="action" value="rename">Сохранить только название</button>{% endif %}
+  </form>
+  {% elif explicit and not selected_link %}<p class="micro-copy">Достигнут лимит ссылок на папку.</p>{% endif %}
+  {% if selected_link %}
+  <details class="folder-share-revoke"><summary>Отозвать ссылку</summary>
+    <p class="micro-copy">Новые участники больше не смогут открыть ссылку. У тех, кто уже добавил папку, чаты останутся.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><input type="hidden" name="revision" value="{{ folder.revision }}"><input type="hidden" name="link_id" value="{{ selected_link.pk }}"><button type="submit" class="storage-secondary" name="action" value="revoke">Подтвердить отзыв ссылки</button></form>
+  </details>
+  {% endif %}
+  {% if not share_dialog %}<p class="auth-switch"><a href="{% url 'messenger:home' %}?manage_folders=1">Вернуться к папкам</a></p>{% endif %}

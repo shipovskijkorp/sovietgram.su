@@ -1,0 +1,16 @@
+<dialog id="folderShareDialog" class="folder-share-dialog" aria-labelledby="folderShareDialogTitle"
+        data-account-id="{{ request.user.pk }}" data-manage-path="{% url 'messenger:folder_share_manage' 0 %}"
+        data-updates-path="{% url 'messenger:folder_share_updates' 0 %}">
+  <header class="folder-dialog-header">
+    <h2 id="folderShareDialogTitle" tabindex="-1">Ссылки на папку</h2>
+    <button type="button" class="folder-icon-button" data-folder-share-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="folder-share-dialog-scroll">
+    <p class="micro-copy" role="status" data-folder-share-loading hidden>Загрузка…</p>
+    <div data-folder-share-error hidden>
+      <p class="form-alert" role="alert">Не удалось загрузить папку. Проверьте подключение и аккаунт.</p>
+      <a class="storage-secondary" data-folder-share-fallback>Открыть отдельно</a>
+    </div>
+    <section class="folder-share-dialog-content" data-folder-share-content></section>
+  </div>
+</dialog>

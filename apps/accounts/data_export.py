@@ -164,7 +164,7 @@ def build_export(user, include_files=False):
             profile = {field: getattr(user, field) for field in (
                 "id", "username", "email", "email_verified_at", "first_name", "last_name",
                 "bio", "birthday", "date_joined", "last_seen_at", "personal_channel_id", "emoji_status", "emoji_status_until",
-                "theme", "enter_to_send", "media_preload", "notification_preferences", "keep_archived_chats", "keep_folder_chats_archived",
+                "theme", "enter_to_send", "media_preload", "notification_preferences", "show_folder_tags", "keep_archived_chats", "keep_folder_chats_archived",
                 "archive_unknown_chats", "archive_in_main_menu", "privacy_settings",
                 "default_auto_delete_seconds", "delete_after_inactive_days", "two_factor_enabled",
             )}
@@ -176,7 +176,7 @@ def build_export(user, include_files=False):
             writer.jsonl("blocked.jsonl", rows(UserBlock.objects.filter(blocker=user),
                 "blocked_id", "blocked__username", "created_at"))
             writer.jsonl("folders.jsonl", rows(ChatFolder.objects.filter(owner=user),
-                "id", "name", "position", "categories", "included_chat_ids", "excluded_chat_ids",
+                "id", "name", "position", "icon", "color", "categories", "included_chat_ids", "excluded_chat_ids",
                 "pinned_chat_ids", "exclude_muted", "exclude_read", "exclude_archived"))
             writer.jsonl("memberships.jsonl", rows(memberships,
                 "chat_id", "chat__type", "chat__title", "chat__username", "role", "admin_title", "joined_at",

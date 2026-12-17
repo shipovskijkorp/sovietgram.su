@@ -123,11 +123,17 @@ def chat_list_action(request):
                 return _error("Список чатов изменился. Обновите его.", 409)
             if action in {"pin", "unpin", "move_up", "move_down"}:
                 pins = list(custom.pinned_chat_ids)
+                includes = list(custom.included_chat_ids)
                 if action == "pin":
-                    pins = [pk for pk in visible_ids if pk in ids and pk not in pins] + pins
-                    if len(pins) > MAX_CHATS:
-                        return _error("Слишком много закреплённых чатов.")
+                    new_pins = [pk for pk in visible_ids if pk in ids and pk not in pins]
+                    pins = new_pins + pins
+                    includes = list(dict.fromkeys(includes + new_pins))
+                    if len(set(includes) | set(pins)) > MAX_CHATS:
+                        return _error("Достигнут предел в 200 включённых чатов.")
                 elif action == "unpin":
+                    # Older pins were not always added to the explicit list.
+                    # Like Telegram, unpinning leaves the chat explicitly included.
+                    includes = list(dict.fromkeys(includes + [pk for pk in pins if pk in ids]))
                     pins = [pk for pk in pins if pk not in ids]
                 else:
                     pinned_visible = [pk for pk in pins if pk in visible_ids]
@@ -138,10 +144,10 @@ def chat_list_action(request):
                         if 0 <= other < len(pinned_visible):
                             first, second = pins.index(pk), pins.index(pinned_visible[other])
                             pins[first], pins[second] = pins[second], pins[first]
-                if pins != custom.pinned_chat_ids:
-                    custom.pinned_chat_ids = pins
+                if pins != custom.pinned_chat_ids or includes != custom.included_chat_ids:
+                    custom.pinned_chat_ids, custom.included_chat_ids = pins, includes
                     custom.revision += 1
-                    custom.save(update_fields=["pinned_chat_ids", "revision"])
+                    custom.save(update_fields=["pinned_chat_ids", "included_chat_ids", "revision"])
                 return JsonResponse({"ok": True, "count": len(rows)})
         elif any(row.is_archived != archived for row in rows):
             return _error("Список чатов изменился. Обновите его.", 409)

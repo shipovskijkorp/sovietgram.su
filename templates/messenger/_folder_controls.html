@@ -1,33 +1,93 @@
 <dialog id="chatFoldersDialog" class="chat-folders-dialog" data-url="{% url 'messenger:chat_folders' %}" data-account-id="{{ request.user.pk }}" data-home-url="{% url 'messenger:home' %}" data-share-url="{% url 'messenger:folder_share_manage' 0 %}" aria-labelledby="chatFoldersTitle">
-  <header><h2 id="chatFoldersTitle">Папки чатов</h2><button type="button" id="chatFoldersClose" aria-label="Закрыть">×</button></header>
-  <p id="chatFoldersError" class="folder-error" role="status" hidden></p>
-  <section id="chatFoldersListPane">
-    <p class="folder-hint">Папки помогают организовать чаты. Один чат может находиться в нескольких папках.</p>
-    <div id="chatFoldersList"></div>
-    <button type="button" class="folder-primary" id="chatFoldersNew">Создать папку</button>
-  </section>
-  <form id="chatFoldersEditor" hidden>
-    <label class="folder-field">Название<input id="chatFolderName" maxlength="32" required autocomplete="off" placeholder="Например, Работа"></label>
-    <fieldset><legend>Типы чатов</legend>
-      <label><input type="checkbox" data-folder-category="contacts"> Контакты</label>
-      <label><input type="checkbox" data-folder-category="noncontacts"> Не из контактов</label>
-      <label><input type="checkbox" data-folder-category="groups"> Группы</label>
-      <label><input type="checkbox" data-folder-category="channels"> Каналы</label>
-      <label><input type="checkbox" data-folder-category="saved"> Избранное</label>
-    </fieldset>
-    <fieldset><legend>Исключать автоматически</legend>
-      <label><input type="checkbox" data-folder-flag="exclude_muted"> Без уведомлений</label>
-      <label><input type="checkbox" data-folder-flag="exclude_read"> Прочитанные</label>
-      <label><input type="checkbox" data-folder-flag="exclude_archived"> В архиве</label>
-    </fieldset>
-    <p class="folder-hint">Явно включённые чаты остаются в папке независимо от фильтров; исключённые никогда не отображаются.</p>
-    <label class="folder-field">Включить или исключить чаты<input type="search" id="chatFolderSearch" placeholder="Поиск по названию" autocomplete="off"></label>
-    <div id="chatFolderChatChoices"></div>
-    <div class="folder-actions"><button type="button" data-folder-back>Назад</button><button type="submit" class="folder-primary" id="chatFolderSave">Сохранить</button></div>
-  </form>
-  <section id="chatFolderMembershipPane" hidden>
-    <p class="folder-hint" id="chatFolderMembershipHint"></p>
-    <div id="chatFolderMembershipChoices"></div>
-    <div class="folder-actions"><button type="button" data-folder-back>Все папки</button><button type="button" class="folder-primary" id="chatFolderMembershipDone">Готово</button></div>
-  </section>
+  <header class="folder-dialog-header">
+    <button type="button" class="folder-icon-button" id="chatFoldersBack" aria-label="Назад" data-folder-back hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+    <h2 id="chatFoldersTitle" tabindex="-1">Папки чатов</h2>
+    <button type="submit" class="folder-text-button" id="chatFolderSave" form="chatFoldersEditor" hidden>Сохранить</button>
+    <button type="button" class="folder-text-button" id="chatFolderPickerDone" hidden>Готово</button>
+    <button type="button" class="folder-icon-button" id="chatFoldersClose" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="folder-dialog-body">
+    <p id="chatFoldersError" class="folder-error" role="alert" hidden></p>
+    <section id="chatFoldersListPane">
+      <div class="folder-intro">
+        <span class="folder-intro-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h6m-3-3v6"/></svg></span>
+        <p>Объединяйте чаты в папки и переключайтесь между ними в списке чатов.</p>
+      </div>
+      <section class="folder-panel" aria-labelledby="chatFoldersListTitle">
+        <div class="folder-panel-heading"><h3 id="chatFoldersListTitle">Мои папки</h3><button type="button" class="folder-text-button" id="chatFoldersReorder" hidden>Изменить порядок</button></div>
+        <p class="folder-hint" id="chatFoldersReorderHint" hidden>Перетащите папки или измените порядок стрелками.</p>
+        <div id="chatFoldersList" role="list"></div>
+        <button type="button" class="folder-add-row" id="chatFoldersNew"><span aria-hidden="true">＋</span> Создать папку</button>
+        <div class="folder-actions" id="chatFoldersReorderActions" hidden>
+          <button type="button" id="chatFoldersReorderCancel">Отмена</button>
+          <button type="button" class="folder-primary" id="chatFoldersReorderSave">Готово</button>
+        </div>
+      </section>
+      <section class="folder-panel folder-tag-setting">
+        <label><input id="chatFolderShowTags" type="checkbox" {% if request.user.show_folder_tags %}checked{% endif %}> Показывать метки папок</label>
+      </section>
+      <section class="folder-panel" id="chatFoldersSuggestedPane" aria-labelledby="chatFoldersSuggestedTitle" hidden>
+        <div class="folder-panel-heading"><h3 id="chatFoldersSuggestedTitle">Рекомендуемые папки</h3></div>
+        <div id="chatFoldersSuggested" role="list"></div>
+      </section>
+    </section>
+    <form id="chatFoldersEditor" hidden>
+      <section class="folder-panel">
+        <label class="folder-field" for="chatFolderName">Название папки</label>
+        <div class="folder-name-row">
+          <input id="chatFolderName" required autocomplete="off" placeholder="Например, Работа" aria-describedby="chatFolderNameLimit">
+          <span id="chatFolderNameLimit" class="folder-hint" aria-live="polite"></span>
+        </div>
+      </section>
+      <section class="folder-panel">
+        <div class="folder-panel-heading"><h3>Включённые чаты</h3></div>
+        <button type="button" class="folder-add-row" id="chatFolderInclude"><span aria-hidden="true">＋</span> Добавить чаты</button>
+        <div id="chatFolderIncludedSummary" class="folder-summary"></div>
+      </section>
+      <section class="folder-panel">
+        <div class="folder-panel-heading"><h3>Исключённые чаты</h3></div>
+        <button type="button" class="folder-add-row folder-danger" id="chatFolderExclude"><span aria-hidden="true">−</span> Исключить чаты</button>
+        <div id="chatFolderExcludedSummary" class="folder-summary"></div>
+      </section>
+      <section class="folder-panel folder-appearance">
+        <div class="folder-panel-heading"><h3>Оформление</h3></div>
+        <fieldset><legend>Значок папки</legend><div class="folder-swatch-grid" id="chatFolderIcons"></div></fieldset>
+        <fieldset><legend>Цвет папки</legend><div class="folder-swatch-grid" id="chatFolderColors"></div></fieldset>
+      </section>
+      <section class="folder-panel" id="chatFolderSharePane" hidden>
+        <div class="folder-panel-heading"><h3>Ссылки-приглашения</h3></div>
+        <button type="button" class="folder-add-row" id="chatFolderShare">Управлять ссылками</button>
+        <p class="folder-hint" id="chatFolderShareHint"></p>
+      </section>
+      <div class="folder-actions">
+        <button type="button" class="folder-danger folder-delete-inline" id="chatFolderDelete" hidden>Удалить папку</button>
+      </div>
+    </form>
+    <section id="chatFolderPickerPane" hidden>
+      <label class="folder-field" for="chatFolderSearch">Поиск</label>
+      <input id="chatFolderSearch" class="folder-search" type="search" placeholder="Поиск" autocomplete="off">
+      <div id="chatFolderPickerTypes" class="folder-panel">
+        <div class="folder-panel-heading"><h3 id="chatFolderPickerTypesTitle">Типы чатов</h3></div>
+        <div id="chatFolderPickerRules"></div>
+      </div>
+      <div class="folder-panel">
+        <div class="folder-panel-heading"><h3>Чаты</h3><span class="folder-hint" id="chatFolderPickerCount" aria-live="polite"></span></div>
+        <div id="chatFolderChatChoices"></div>
+      </div>
+    </section>
+    <section id="chatFolderMembershipPane" hidden>
+      <p class="folder-hint" id="chatFolderMembershipHint"></p>
+      <div class="folder-panel" id="chatFolderMembershipChoices"></div>
+      <div class="folder-actions"><button type="button" data-folder-back>Все папки</button><button type="button" class="folder-primary" id="chatFolderMembershipDone">Готово</button></div>
+    </section>
+    <section id="chatFolderConfirmPane" hidden>
+      <p id="chatFolderConfirmText"></p>
+      <div id="chatFolderLeaveChoices"></div>
+      <div class="folder-actions">
+        <button type="button" id="chatFolderConfirmCancel">Отмена</button>
+        <button type="button" id="chatFolderDeleteConfirm" class="folder-primary">Удалить папку</button>
+        <button type="button" id="chatFolderDiscardConfirm" class="folder-primary" hidden>Не сохранять</button>
+      </div>
+    </section>
+  </div>
 </dialog>

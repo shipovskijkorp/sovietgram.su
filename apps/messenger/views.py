@@ -73,7 +73,7 @@ from .community_permissions import (
     MEDIA_KINDS, MEDIA_LABELS, group_media_kinds, permission_media_kind,
     can_pin_messages, has_admin_right, is_banned, member_denials, member_reaction_emojis,
 )
-from .folder_rules import decorate_folder_categories, matching_chats, requested_folder
+from .folder_rules import decorate_folder_categories, folder_unread_counts, matching_chats, requested_folder
 from .membership_statistics import Source as MembershipSource, join_public_membership, leave_collective, record_membership_event
 from .markdown import mentioned_usernames, render_message_markdown
 from .models import (
@@ -994,12 +994,27 @@ def _folder_sidebar_context(user, archived=False, raw_folder=None):
     tabs = []
     current_chats = archive_chats if archived else main_chats
     if folders:
-        decorate_folder_categories(all_chats, user)
+        from .folder_sharing import folders_with_pending_updates
+
+        imports = [folder for folder in folders if folder.imported_source_id]
+        pending_updates = folders_with_pending_updates(user.pk, imports) if imports else set()
+        decorate_folder_categories(all_chats, user, include_mentions=any(folder.exclude_muted for folder in folders))
         for folder in folders:
             matches = matching_chats(folder, all_chats)
+            if user.show_folder_tags and folder.color is not None:
+                tag = {"name": folder.name, "color": folder.color}
+                for chat in matches:
+                    if not hasattr(chat, "folder_tags_ui"):
+                        chat.folder_tags_ui = []
+                    chat.folder_tags_ui.append(tag)
+            loud, muted = folder_unread_counts(matches)
             tabs.append({
-                "id": folder.pk, "name": folder.name,
-                "unread": sum(chat.unread_badge_count_ui for chat in matches),
+                "id": folder.pk, "name": folder.name, "position": folder.position,
+                "icon": folder.icon, "color": folder.color,
+                "imported": bool(folder.imported_source_id),
+                "pending_updates": folder.pk in pending_updates,
+                "unread": loud + muted, "unread_muted": muted,
+                "loud_unread": loud, "has_loud_unread": loud > 0,
                 "active": bool(active_folder and folder.pk == active_folder.pk),
             })
             if active_folder and folder.pk == active_folder.pk:
@@ -1010,10 +1025,13 @@ def _folder_sidebar_context(user, archived=False, raw_folder=None):
                 ))
                 for chat in current_chats:
                     chat.is_pinned_ui = chat.pk in order
+    main_loud, main_muted = folder_unread_counts(main_chats)
     return {
         "chats": current_chats, "show_archived": archived,
         "active_folder": active_folder, "folder_tabs": tabs,
         "main_unread_count": sum(chat.unread_badge_count_ui for chat in main_chats),
+        "main_unread_chats": main_loud + main_muted,
+        "main_has_loud_unread": main_loud > 0,
         **_archive_summary(archive_chats),
     }
 
@@ -1233,7 +1251,7 @@ def chat_detail(request, chat_id):
 
     context = _messenger_context(
         request, chat, chat_messages,
-        archived=membership.is_archived, focus_id=focus_id,
+        archived=membership.is_archived and request.GET.get("chats") != "all", focus_id=focus_id,
     )
     context.update({
         "server_time": snapshot_at.isoformat(),

@@ -1,0 +1,28 @@
+  <div class="auth-heading">
+    <p class="eyebrow">{% if updates %}Новые чаты{% else %}Общая папка{% endif %}</p>
+    <h1>{% if source.icon %}<span aria-hidden="true">{{ source.icon }}</span> {% endif %}{{ source.name }}</h1>
+    {% if own %}<p>Так папку увидят получатели ссылки.</p>{% elif has_updates %}<p>Выберите чаты, которые хотите добавить в папку.</p>{% endif %}
+  </div>
+  {% if error %}<p role="alert" class="form-alert">{{ error }}</p>{% endif %}
+  <form method="post" class="folder-share-form">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}">
+    {% if installed %}<input type="hidden" name="revision" value="{{ installed.revision }}">{% endif %}
+    {% if not own and has_updates %}<div class="folder-share-actions"><button type="button" class="storage-secondary" data-folder-share-toggle hidden>Выбрать все</button></div>{% endif %}
+    <div class="folder-share-items">
+      {% for chat in items %}
+      <label class="folder-share-item">
+        {% if not own and not chat.in_folder %}<input type="checkbox" name="chat_ids" value="{{ chat.pk }}" checked>{% endif %}
+        {% if updates %}<input type="hidden" name="offered_ids" value="{{ chat.pk }}">{% endif %}
+        <span><strong>{{ chat.title|default:chat.username }}</strong><small>{% if chat.username %}@{{ chat.username }} · {% endif %}{% if chat.type == 'channel' %}Канал{% else %}Группа{% endif %}{% if chat.in_folder %} · Уже в папке{% elif chat.joined %} · Уже в чате{% endif %}</small></span>
+      </label>
+      {% empty %}<p class="micro-copy">{% if updates %}Новых чатов пока нет.{% else %}По этой ссылке больше нет доступных чатов.{% endif %}</p>{% endfor %}
+    </div>
+    {% if own %}<a class="primary-button" href="{% url 'messenger:folder_share_manage' source.pk %}?link={{ link.pk }}">Открыть настройки ссылки</a>
+    {% elif installed %}
+      {% if has_updates %}<button type="submit" name="action" value="update" class="primary-button">Добавить выбранные чаты</button>{% endif %}
+      {% if updates and has_updates %}<button type="submit" name="action" value="hide" class="storage-secondary">Скрыть обновление</button>{% endif %}
+      {% if not updates and not has_updates and items %}<button type="submit" name="action" value="follow" class="storage-secondary">Следить за обновлениями ссылки</button>{% endif %}
+      <a class="storage-secondary" href="{% url 'messenger:home' %}?folder={{ installed.pk }}">Открыть мою папку</a>
+    {% else %}<button type="submit" name="action" value="import" class="primary-button"{% if not items %} disabled{% endif %}>Добавить папку</button>{% endif %}
+  </form>
+  {% if not installed and not own and has_updates %}<p class="micro-copy">Вы вступите в выбранные чаты, в которых ещё не состоите.</p>{% endif %}
+  {% if not share_dialog %}<p class="auth-switch"><a href="{% url 'messenger:home' %}">Вернуться в мессенджер</a></p>{% endif %}

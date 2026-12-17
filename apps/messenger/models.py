@@ -646,6 +646,8 @@ class ChatFolder(models.Model):
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_folders")
     name = models.CharField(max_length=32)
+    icon = models.CharField(max_length=16, default="", blank=True)
+    color = models.PositiveSmallIntegerField(null=True, blank=True)
     position = models.PositiveIntegerField(default=0)
     revision = models.PositiveBigIntegerField(default=1)
     categories = models.JSONField(default=list, blank=True)
@@ -810,3 +812,27 @@ class ChannelCommentAttachment(models.Model):
     class Meta:
         ordering = ("pk",)
 
+
+
+class ChatFolderShareLink(models.Model):
+    """An independently revocable capability for explicitly selected communities."""
+
+    folder = models.ForeignKey(ChatFolder, on_delete=models.CASCADE, related_name="share_links")
+    token = models.UUIDField(default=uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=64, blank=True, default="")
+    chat_ids = models.JSONField(default=list, blank=True)
+    # A public chat must not acquire private access just by changing visibility.
+    private_chat_ids = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ("pk",)
+
+
+class ChatFolderShareSubscription(models.Model):
+    folder = models.ForeignKey(ChatFolder, on_delete=models.CASCADE, related_name="followed_links")
+    link = models.ForeignKey(ChatFolderShareLink, on_delete=models.CASCADE, related_name="subscriptions")
+    seen_chat_ids = models.JSONField(default=list, blank=True)
+    joined_chat_ids = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("folder", "link"), name="sg_folder_one_link_subscription")]

@@ -5,6 +5,10 @@
 {% block body_class %}app-body{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/messenger.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/chat-folders.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/folder-navigation.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/folder-sharing.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/folder-share-overlay.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/contacts.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/community-directory.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/media.css' %}?v={{ static_version }}">
@@ -66,7 +70,7 @@
       <form method="post" action="{% url 'messenger:mark_all_chats_read' %}" id="markAllChatsReadForm">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
-        {% if show_archived %}<input type="hidden" name="scope" value="archive">{% elif active_folder %}<input type="hidden" name="folder_id" value="{{ active_folder.pk }}">{% endif %}
+        {% if show_archived %}<input type="hidden" name="scope" value="archive">{% else %}<input type="hidden" name="folder_id" value="{{ active_folder.pk|default:'' }}">{% endif %}
         <button type="submit" class="sidebar-mark-read" aria-label="{% if show_archived %}Прочитать весь архив{% elif active_folder %}Прочитать папку{% else %}Прочитать все чаты, включая архив{% endif %}" title="{% if show_archived %}Прочитать весь архив{% elif active_folder %}Прочитать папку{% else %}Прочитать все чаты, включая архив{% endif %}">
           <svg viewBox="0 0 18 14" aria-hidden="true"><path d="M1.9 7.2 5.2 10.5 12 3.7M8.1 8.9l1.6 1.6 6.8-6.8"/></svg>
         </button>
@@ -76,7 +80,8 @@
     <div class="archive-selection-bar" id="archiveSelectionBar" hidden>
       <div class="archive-selection-header"><button type="button" id="archiveSelectionClose" aria-label="Отменить выбор">×</button><strong>Выбрано: <span id="archiveSelectionCount">0</span></strong><button type="button" id="archiveSelectAll">Выбрать все</button></div>
       <div class="archive-selection-actions">
-        {% if active_folder %}<button type="button" data-batch-action="archive">В архив</button><button type="button" data-batch-action="unarchive">Из архива</button>{% else %}<button type="button" data-batch-action="{% if show_archived %}unarchive{% else %}archive{% endif %}">{% if show_archived %}Из архива{% else %}В архив{% endif %}</button>{% endif %}
+        <button type="button" data-batch-action="{% if show_archived %}unarchive{% else %}archive{% endif %}">{% if show_archived %}Из архива{% else %}В архив{% endif %}</button>
+        {% if not show_archived %}<button type="button" data-batch-action="unarchive" data-custom-folder-only{% if not active_folder %} hidden{% endif %}>Из архива</button>{% endif %}
         <button type="button" data-batch-action="mark_read">Прочитать</button>
         <button type="button" data-batch-action="mark_unread">Не прочитано</button>
         <button type="button" data-batch-action="mute">Без звука</button>
@@ -199,21 +204,18 @@
                 <span class="chat-read-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-8 2v4l3 1"/></svg></span>
                 <span class="chat-menu__label">Отложенные сообщения</span>
               </button>
-              {% if active_folder %}
-              <button type="button" id="folderHeaderPin" data-chat-folder-pin="{{ selected_chat.pk }}"><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><span class="chat-menu__label">{% if selected_chat.pk in active_folder.pinned_chat_ids %}Открепить в папке{% else %}Закрепить в папке{% endif %}</span></button>
-              {% else %}
-              <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
+              <button type="button" id="folderHeaderPin" data-chat-folder-pin="{{ selected_chat.pk }}"{% if not active_folder %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><span class="chat-menu__label">{% if selected_chat.pk in active_folder.pinned_chat_ids %}Открепить в папке{% else %}Закрепить в папке{% endif %}</span></button>
+              <form id="chatHeaderMainPin" method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}"{% if active_folder %} hidden{% endif %}>
                 {% csrf_token %}<input type="hidden" name="action" value="pin">
                 <input type="hidden" name="pinned" value="{{ active_membership.is_pinned|yesno:'0,1' }}">
                 <button type="submit"><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><span class="chat-menu__label">{% if active_membership.is_pinned %}Открепить чат{% else %}Закрепить чат{% endif %}</span></button>
               </form>
-              {% endif %}
               <button type="button" data-open-gallery="media"><span class="archive-menu-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/></svg></span><span class="chat-menu__label">Медиа и файлы</span></button>
               <button type="button" data-chat-folders="{{ selected_chat.pk }}"><span class="archive-menu-svg"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3zM12 11v6m-3-3h6"/></svg></span><span class="chat-menu__label">Папки чата</span></button>
               <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
                 {% csrf_token %}<input type="hidden" name="action" value="archive">
                 <input type="hidden" name="archived" value="{{ active_membership.is_archived|yesno:'0,1' }}">
-                <input type="hidden" name="next" value="{% url 'messenger:home' %}{% if active_folder %}?folder={{ active_folder.pk }}{% elif active_membership.is_archived %}?archived=1{% endif %}">
+                <input type="hidden" id="chatHeaderArchiveReturn" data-membership-archived="{{ active_membership.is_archived|yesno:'true,false' }}" name="next" value="{% url 'messenger:home' %}{% if active_folder %}?folder={{ active_folder.pk }}{% elif active_membership.is_archived %}?archived=1{% endif %}">
                 <button type="submit"><span class="tg-native-icon {% if active_membership.is_archived %}tg-native-icon--unarchive{% else %}tg-native-icon--archive{% endif %}" aria-hidden="true"></span><span class="chat-menu__label">{% if active_membership.is_archived %}Вернуть из архива{% else %}В архив{% endif %}</span></button>
               </form>
               <div class="chat-menu__separator"></div>
@@ -1343,6 +1345,8 @@
 </div>
 {% include 'messenger/_archive_controls.html' %}
 {% include 'messenger/_folder_controls.html' %}
+{% include 'messenger/_folder_navigation_menu.html' %}
+{% include 'messenger/_folder_share_dialog.html' %}
 {% include 'messenger/_sticker_controls.html' %}
 {% include 'messenger/_gif_controls.html' %}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1379,7 +1383,10 @@
 <script src="{% static 'js/community-settings.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/settings.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/archive.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/folder-sharing.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/folder-share-overlay.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/chat-folders.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/folder-navigation.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/stickers.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/gifs.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/link-previews.js' %}?v={{ static_version }}"></script>

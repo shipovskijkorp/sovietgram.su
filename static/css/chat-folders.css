@@ -1,0 +1,329 @@
+/* Folder settings share the app palette and use a separate, responsive dialog. */
+#chatFoldersDialog {
+  --folder-accent: var(--red, #bd1717);
+  --folder-muted: color-mix(in srgb, currentColor 68%, transparent);
+  --folder-edge: var(--line, #d7cdbe);
+  --folder-hover: color-mix(in srgb, currentColor 5%, transparent);
+  --folder-surface: color-mix(in srgb, var(--panel, #fffaf1) 96%, currentColor);
+  box-sizing: border-box;
+  width: min(516px, calc(100% - 32px));
+  min-width: 0;
+  max-width: none;
+  max-height: min(740px, calc(100dvh - 40px));
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink, #241916);
+  background: var(--panel, #fffaf1);
+  border: 1px solid var(--folder-edge);
+  border-radius: 16px;
+  box-shadow: 0 20px 70px #0005;
+  font: inherit;
+}
+#chatFoldersDialog[open] { display: flex; flex-direction: column; }
+#chatFoldersDialog [hidden] { display: none !important; }
+#chatFoldersDialog::backdrop { background: #0008; }
+#chatFoldersDialog :is(button,input,select) { font: inherit; }
+#chatFoldersDialog button {
+  min-height: 36px;
+  cursor: pointer;
+  padding: 6px 12px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--folder-edge);
+  border-radius: 8px;
+  line-height: 1.25;
+}
+#chatFoldersDialog button:disabled { opacity: .42; cursor: default; }
+#chatFoldersDialog button:not(:disabled):hover { background: var(--folder-hover); }
+#chatFoldersDialog :is(button,input,select):focus-visible {
+  outline: 2px solid var(--folder-accent);
+  outline-offset: -2px;
+}
+#chatFoldersDialog .folder-dialog-header {
+  display: flex;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--folder-edge);
+  align-items: center;
+  flex: none;
+  min-height: 52px;
+  gap: 8px;
+  margin: 0;
+}
+#chatFoldersTitle { flex: 1; margin: 0; font-size: 19px; line-height: 1.3; }
+#chatFoldersTitle:focus { outline: none; }
+#chatFoldersDialog .folder-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
+#chatFoldersDialog .folder-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font-size: 21px;
+}
+#chatFoldersDialog .folder-icon-button svg, #chatFoldersDialog .folder-intro-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#chatFoldersDialog .folder-intro {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 2px 12px 4px;
+  color: var(--folder-muted);
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#chatFoldersDialog .folder-intro p { margin: 0; }
+#chatFoldersDialog .folder-intro-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 58px;
+  block-size: 58px;
+  border-radius: 50%;
+  color: var(--folder-accent);
+  background: color-mix(in srgb, var(--folder-accent) 10%, transparent);
+}
+#chatFoldersDialog .folder-intro-icon svg { width: 32px; height: 32px; }
+#chatFoldersDialog :is(#chatFoldersListPane,#chatFoldersEditor,#chatFolderPickerPane,#chatFolderMembershipPane,#chatFolderConfirmPane) {
+  display: grid;
+  gap: 12px;
+}
+#chatFoldersDialog .folder-panel {
+  min-width: 0;
+  border: 1px solid var(--folder-edge);
+  border-radius: 12px;
+  background: var(--folder-surface);
+  padding: 5px 0;
+}
+#chatFoldersDialog .folder-panel-heading {
+  min-height: 36px;
+  padding: 0 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#chatFoldersDialog h3 { margin: 0; color: var(--folder-muted); font-weight: 650; font-size: 13px; }
+#chatFoldersDialog :is(.folder-hint,.folder-error) { margin: 0; font-size: 13px; line-height: 1.45; }
+#chatFoldersDialog .folder-hint { color: var(--folder-muted); opacity: 1; }
+#chatFoldersDialog .folder-error {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--folder-accent) 7%, transparent);
+  border-radius: 8px;
+  color: var(--folder-accent);
+}
+#chatFoldersDialog :is(.folder-panel > .folder-hint,.folder-empty) { padding: 4px 12px 8px; }
+#chatFoldersDialog .folder-row {
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding-inline-end: 6px;
+}
+#chatFoldersDialog :is(#chatFoldersList,#chatFolderChatChoices,#chatFolderMembershipChoices) {
+  display: block;
+  max-height: none;
+  margin: 0;
+}
+#chatFoldersDialog .folder-card {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+}
+#chatFoldersDialog .folder-card + .folder-card, #chatFoldersDialog .folder-suggested-row + .folder-suggested-row { border-top: 1px solid var(--folder-edge); }
+#chatFoldersDialog .folder-row-ident {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 12px;
+  min-height: 52px;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+}
+#chatFoldersDialog .folder-row-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#chatFoldersDialog .folder-row-copy strong { display: block; font-size: 14px; font-weight: 600; }
+#chatFoldersDialog .folder-row-copy small { display: block; font-size: 12px; opacity: 1; color: var(--folder-muted); padding-top: 2px; }
+#chatFoldersDialog .folder-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--folder-color, currentColor) 15%, transparent);
+  font-size: 19px;
+  line-height: 1;
+}
+#chatFoldersDialog [data-color="0"] { --folder-color: #da4a52; }
+#chatFoldersDialog [data-color="1"] { --folder-color: #e68738; }
+#chatFoldersDialog [data-color="2"] { --folder-color: #a86a35; }
+#chatFoldersDialog [data-color="3"] { --folder-color: #3c9c5a; }
+#chatFoldersDialog [data-color="4"] { --folder-color: #218c97; }
+#chatFoldersDialog [data-color="5"] { --folder-color: #4a80d5; }
+#chatFoldersDialog [data-color="6"] { --folder-color: #9369d0; }
+#chatFoldersDialog .folder-has-updates::after {
+  content: "";
+  position: absolute;
+  transform: translate(10px,-8px);
+  width: 6px;
+  height: 6px;
+  background: var(--folder-accent);
+  border-radius: 50%;
+}
+#chatFoldersDialog .folder-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 2px 10px 9px;
+}
+#chatFoldersDialog .folder-row-actions button { min-height: 36px; font-size: 13px; }
+#chatFoldersDialog :is(.folder-add-row,.folder-text-button) {
+  color: var(--folder-accent);
+  border: 0;
+  font-weight: 650;
+}
+#chatFoldersDialog .folder-add-row {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 46px;
+  width: 100%;
+  border-radius: 0;
+  padding: 7px 12px;
+  text-align: start;
+}
+#chatFoldersDialog .folder-add-row span { font-size: 20px; line-height: 1; }
+#chatFoldersDialog .folder-text-button { font-size: 13px; }
+#chatFoldersDialog .folder-danger { color: var(--folder-accent) !important; }
+#chatFoldersDialog .folder-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 0; }
+#chatFoldersDialog .folder-panel > .folder-actions { padding: 8px 12px 4px; }
+#chatFoldersDialog .folder-primary { color: #fff; background: var(--folder-accent); border-color: transparent; font-weight: 650; }
+#chatFoldersDialog .folder-primary:not(:disabled):hover { background: color-mix(in srgb, var(--folder-accent) 90%, #000); }
+#chatFoldersDialog .folder-delete-inline { margin-inline-end: auto; }
+#chatFoldersDialog .folder-drag-handle { cursor: grab; padding: 5px; font-size: 22px; color: var(--folder-muted); }
+#chatFoldersDialog .is-dragging { opacity: .5; }
+#chatFoldersDialog .folder-field { display: block; color: var(--folder-muted); font-size: 13px; font-weight: 650; }
+#chatFoldersDialog #chatFoldersEditor > .folder-panel:first-child { padding: 10px 12px; }
+#chatFoldersDialog .folder-name-row { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+#chatFoldersDialog :is(#chatFolderName,.folder-search) {
+  box-sizing: border-box;
+  min-height: 42px;
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  background: var(--folder-hover);
+  border: 1px solid var(--folder-edge);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 16px; /* Prevents viewport zoom when the on-screen keyboard opens. */
+}
+#chatFoldersDialog .folder-summary:not(:empty) { display: grid; gap: 8px; padding: 4px 12px 9px; }
+#chatFoldersDialog .folder-chip-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 0; padding: 0; list-style: none; }
+#chatFoldersDialog .folder-chip {
+  background: var(--folder-hover);
+  border: 1px solid var(--folder-edge);
+  border-radius: 18px;
+  padding: 3px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#chatFoldersDialog .folder-appearance fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 12px 10px;
+  border: 0;
+}
+#chatFoldersDialog .folder-appearance legend { font-size: 13px; padding: 0; }
+#chatFoldersDialog .folder-swatch-grid { display: flex; flex-wrap: wrap; gap: 3px; }
+#chatFoldersDialog label.folder-swatch { display: grid; place-items: center; cursor: pointer; position: relative; }
+#chatFoldersDialog .folder-swatch input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+#chatFoldersDialog .folder-swatch-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  font-size: 19px;
+  background: var(--folder-hover);
+  box-sizing: border-box;
+}
+#chatFoldersDialog .folder-color-swatch .folder-swatch-tile::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--folder-edge);
+  border-radius: 50%;
+  background: var(--folder-color, linear-gradient(135deg, transparent 47%, currentColor 48%, currentColor 52%, transparent 53%));
+}
+#chatFoldersDialog .folder-swatch input:checked + span { border-color: var(--folder-accent); }
+#chatFoldersDialog .folder-swatch input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 1px; }
+#chatFoldersDialog .folder-check-row, #chatFoldersDialog .folder-choice {
+  min-height: 46px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border: 0;
+}
+#chatFoldersDialog :is(.folder-check-row + .folder-check-row,.folder-choice + .folder-choice) { border-top: 1px solid var(--folder-edge); }
+#chatFoldersDialog .folder-check-row { cursor: pointer; }
+#chatFoldersDialog .folder-check-row:hover { background: var(--folder-hover); }
+#chatFoldersDialog .folder-check-row input { flex: none; width: 19px; height: 19px; margin: 0; accent-color: var(--folder-accent); }
+#chatFoldersDialog .folder-choice select {
+  max-width: 55%;
+  flex: none;
+  min-height: 36px;
+  padding: 4px 6px;
+  color: inherit;
+  background: var(--folder-surface);
+  border: 1px solid var(--folder-edge);
+  border-radius: 8px;
+  font-size: 13px;
+}
+#chatFolderConfirmText { margin: 0; }
+#chatFolderLeaveChoices:empty { display: none; }
+body[data-theme="dark"] #chatFoldersDialog { color-scheme: dark; }
+@media (max-width: 540px), (max-height: 540px) {
+  #chatFoldersDialog {
+    width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    border: 0;
+  }
+  #chatFoldersDialog .folder-dialog-header { padding-top: max(8px, env(safe-area-inset-top)); }
+  #chatFoldersDialog .folder-dialog-body { flex: 1 1 auto; padding: 12px 12px max(16px, env(safe-area-inset-bottom)); }
+  #chatFoldersDialog button { min-height: 44px; }
+  #chatFoldersDialog .folder-icon-button { width: 44px; height: 44px; }
+  #chatFoldersDialog .folder-swatch-tile { width: 44px; height: 44px; }
+}
+
+#chatFoldersDialog .folder-tag-setting label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+#chatFoldersDialog .folder-tag-setting input { accent-color: var(--folder-accent); }

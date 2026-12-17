@@ -18,6 +18,7 @@ urlpatterns = [
     path("chats/manage/", archive_controls.chat_list_action, name="chat_list_action"),
     path("chats/folders/", folders.chat_folders, name="chat_folders"),
     path("chats/folders/<int:folder_id>/share/", folder_sharing.manage_share, name="folder_share_manage"),
+    path("chats/folders/<int:folder_id>/updates/", folder_sharing.folder_updates, name="folder_share_updates"),
     path("addfolder/<uuid:token>/", folder_sharing.shared_folder, name="shared_folder"),
     path("gifs/", gifs.gif_library, name="gif_library"),
     path("gifs/<int:gif_id>/image/", gifs.gif_image, name="gif_image"),

@@ -19,6 +19,30 @@ test("explicit exceptions override automatic categories and excluded conditions"
   assert.equal(matches(folder,{id:3,category:"groups",unread:false}),false);
   assert.equal(matches(folder,{id:3,category:"groups",unread:true,muted:true}),false);
 });
+test("pinned chats stay included but explicit exclusion wins",()=>{
+  const {matches,modeOf}=helpers();
+  const folder={categories:[],included:[],excluded:[2],pinned:[1,2],exclude_archived:true};
+  assert.equal(modeOf(folder,1),"include");
+  assert.equal(modeOf(folder,2),"exclude");
+  assert.equal(matches(folder,{id:1,category:"contacts",archived:true}),true);
+  assert.equal(matches(folder,{id:2,category:"contacts",archived:false}),false);
+});
+test("unread mentions let muted chats through the same filter as the server",()=>{
+  const {matches}=helpers();
+  const folder={categories:["groups"],included:[],excluded:[],exclude_muted:true,exclude_read:true};
+  assert.equal(matches(folder,{id:1,category:"groups",muted:true,mentioned:true,unread:false}),true);
+  assert.equal(matches(folder,{id:1,category:"groups",muted:true,mentioned:true,archived:true,unread:true}),false);
+  assert.equal(matches(folder,{id:1,category:"groups",muted:true,mentioned:false,unread:true}),false);
+});
+test("folder editor uses isolated picker, reorder, and delete confirmation screens",()=>{
+  const source=read("static/js/chat-folders.js");
+  const template=read("templates/messenger/_folder_controls.html");
+  for (const id of ["chatFolderInclude","chatFolderExclude","chatFolderPickerDone","chatFolderPickerPane","chatFoldersReorderSave","chatFolderDeleteConfirm"]) {
+    assert.ok(template.includes('id="' + id + '"'));
+    assert.ok(source.includes('$("' + id + '")') || source.includes(id));
+  }
+  assert.match(source,/mutate\("reorder",null,\{order,previous_order\}\)/);
+});
 test("membership modes are mutually exclusive and bounded",()=>{
   const {changeMode,modeOf}=helpers();
   assert.deepEqual(plain(changeMode([1,2],[3],1,"exclude")),{included:[2],excluded:[3,1]});

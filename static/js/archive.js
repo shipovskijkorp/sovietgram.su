@@ -16,7 +16,7 @@
   if (!tools?.dataset.manageUrl || !list) return;
   const account = tools.dataset.accountId;
   const archived = tools.dataset.archived === "true";
-  const customFolder = tools.dataset.folderId || "";
+  let customFolder = tools.dataset.folderId || "";
   const home = tools.dataset.homeUrl;
   const search = $("chatFilter"), folderMenu = $("archiveFolderContext");
   const folderButton = $("archiveFolderMenuButton"), rowMenu = $("sidebarChatContext");
@@ -49,7 +49,7 @@
     }
     const headerPin = $("folderHeaderPin");
     if(headerPin){
-      const active = allRows().find(row=>row.dataset.chatId===headerPin.dataset.chatFolderPin);
+      const active = customFolder && allRows().find(row=>row.dataset.chatId===headerPin.dataset.chatFolderPin);
       headerPin.hidden=!active;
       if(active)headerPin.querySelector(".chat-menu__label").textContent=active.dataset.chatPinned==="true"?"Открепить в папке":"Закрепить в папке";
     }
@@ -193,7 +193,19 @@
     if(!hiddenArchive())revealed=false;
     sync();
   }
-  window.SovietgramArchive={sync,onRefresh,prepareRowMenu,readAll};
+  function setFolder(id) {
+    customFolder = id;
+    closeFolderMenu();
+    closeRowMenu();
+    clearGesture();
+    revealed = false;
+    updateFolderControls();
+    endSelection();
+  }
+  function updateFolderControls() {
+    selectionBar.querySelectorAll("[data-custom-folder-only]").forEach(button => button.hidden = !customFolder);
+  }
+  window.SovietgramArchive={sync,onRefresh,prepareRowMenu,readAll,setFolder,canSwitchFolder:()=>!busy};
 
   $("sidebarSelectChats")?.addEventListener("click",()=>selecting?endSelection():beginSelection());
   $("archiveSelectionClose").addEventListener("click",endSelection);
@@ -321,6 +333,11 @@
     if(current.long){suppressClickUntil=Date.now()+450;if(event.cancelable)event.preventDefault();return;}
     if(current.atTop&&canReveal()&&dy>55&&Math.abs(dy)>Math.abs(dx)*1.3){
       revealed=true;sync();suppressClickUntil=Date.now()+450;if(event.cancelable)event.preventDefault();return;
+    }
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && window.SovietgramFolderNav?.swipe(dx)) {
+      suppressClickUntil = Date.now() + 450;
+      if (event.cancelable) event.preventDefault();
+      return;
     }
     if(dx<-70&&Math.abs(dx)>Math.abs(dy)*1.5&&current.row?.isConnected){
       suppressClickUntil=Date.now()+450;if(event.cancelable)event.preventDefault();

@@ -223,15 +223,18 @@
   const chatTools = document.getElementById("sidebarChatTools");
   const filterControls = Array.from(document.querySelectorAll("[data-chat-filter]"));
   const filterOptions = new Set(["all", "unread", "group", "channel", "draft", "pinned"]);
-  const filterStorage = "sovietgram.chat-filter." + (chatTools?.dataset.accountId || "") +
+  const filterStorageKey = () => "sovietgram.chat-filter." + (chatTools?.dataset.accountId || "") +
     "." + (chatTools?.dataset.archived || "false") + "." + (chatTools?.dataset.folderId || "");
   let activeChatFilter = "all";
-  if (chatTools) {
+  function loadChatFilter() {
+    activeChatFilter = "all";
+    if (!chatTools) return;
     try {
-      const saved = sessionStorage.getItem(filterStorage);
+      const saved = sessionStorage.getItem(filterStorageKey());
       if (filterOptions.has(saved)) activeChatFilter = saved;
     } catch (_error) {}
   }
+  loadChatFilter();
 
   function matchesChatFilter(row) {
     if (activeChatFilter === "all") return true;
@@ -272,7 +275,7 @@
       const filter = control.dataset.chatFilter;
       if (!filterOptions.has(filter)) return;
       activeChatFilter = filter;
-      try { sessionStorage.setItem(filterStorage, filter); } catch (_error) {}
+      try { sessionStorage.setItem(filterStorageKey(), filter); } catch (_error) {}
       applyLocalChatFilter();
     });
   });
@@ -330,12 +333,21 @@
   if (chatList && sidebarInput) {
     let sidebarRefreshBusy = false;
     let refreshGeneration = 0;
-    async function refreshSidebar(force = false) {
-      if ((!force && sidebarRefreshBusy) || document.hidden || (!force && sidebarInput.value.trim())) return;
+    let switching = false;
+    async function refreshSidebar(force = false, change = null) {
+      if (!change && (switching || (!force && sidebarRefreshBusy) || document.hidden ||
+          (!force && sidebarInput.value.trim()))) return false;
+      if (change) switching = true;
       sidebarRefreshBusy = true;
       const generation = ++refreshGeneration;
       try {
-        const response = await fetch(chatList.dataset.refreshUrl, {
+        const endpoint = new URL(chatList.dataset.refreshUrl, location.origin);
+        if (change) {
+          endpoint.searchParams.delete("archived");
+          if (change.id) endpoint.searchParams.set("folder", change.id);
+          else endpoint.searchParams.delete("folder");
+        }
+        const response = await fetch(endpoint, {
           credentials: "same-origin",
           cache: "no-store",
         });
@@ -344,7 +356,9 @@
         if (generation !== refreshGeneration || (!force && sidebarInput.value.trim())) return;
         const snapshot = new DOMParser().parseFromString(html, "text/html");
         const next = snapshot.getElementById("chatList");
-        if (!next || next.dataset.accountId !== chatList.dataset.accountId) return;
+        if (!next || next.dataset.accountId !== chatList.dataset.accountId ||
+            (change && next.dataset.folderId !== change.id)) return false;
+        if (change) updateFolderScope(next, change);
         // The sidebar snapshot is also the lightweight avatar directory for
         // visible conversations. Reuse it to refresh open search/forward
         // results and other mounted surfaces, not only the sidebar itself.
@@ -372,22 +386,97 @@
         }
         const tabs = document.getElementById("chatFolderTabs"), nextTabs = snapshot.getElementById("chatFolderTabs");
         if (tabs && nextTabs) {
-          const offset = tabs.scrollLeft;
+          const offset = { left: tabs.scrollLeft, top: tabs.scrollTop };
+          const focusedTab = tabs.contains(document.activeElement)
+            ? document.activeElement.getAttribute("data-folder-tab") : null;
           tabs.replaceChildren(...nextTabs.childNodes);
           tabs.hidden = nextTabs.hidden;
-          tabs.scrollLeft = offset;
+          tabs.dataset.hasFolders = nextTabs.dataset.hasFolders;
+          tabs.scrollLeft = offset.left;
+          tabs.scrollTop = offset.top;
+          if (!change && focusedTab !== null) {
+            tabs.querySelector(`a[data-folder-tab="${CSS.escape(focusedTab)}"]`)?.focus({ preventScroll: true });
+          }
+          if (change) {
+            const active = tabs.querySelector('[aria-current="page"]');
+            if (change.focus) active?.focus({ preventScroll: true });
+            active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          }
         }
         chatList.replaceChildren(...next.childNodes);
         chatList.classList.toggle("chat-list--empty", next.classList.contains("chat-list--empty"));
+        if (change) chatList.scrollTop = 0;
         applyLocalChatFilter();
         window.SovietgramArchive?.onRefresh();
+        return true;
       } catch (_error) {
         // Transient connection failures must not interrupt the conversation.
+        return false;
       } finally {
-        if (generation === refreshGeneration) sidebarRefreshBusy = false;
+        if (generation === refreshGeneration) {
+          sidebarRefreshBusy = false;
+          switching = false;
+        }
       }
     }
-    window.SovietgramSidebar = { refresh: () => refreshSidebar(true) };
+    function updateFolderScope(next, { id, history: addHistory }) {
+      const url = new URL(location.href);
+      url.searchParams.delete("archived");
+      if (id) {
+        url.searchParams.set("folder", id);
+        url.searchParams.delete("chats");
+      } else {
+        url.searchParams.delete("folder");
+        if (document.querySelector(".conversation--chat")) url.searchParams.set("chats", "all");
+      }
+      if (addHistory && url.href !== location.href) history.pushState({ ...(history.state || {}) }, "", url);
+      chatTools.dataset.folderId = id;
+      chatList.dataset.folderId = id;
+      chatList.dataset.folderName = next.dataset.folderName;
+      chatList.dataset.refreshUrl = next.dataset.refreshUrl;
+      chatList.setAttribute("aria-label", next.getAttribute("aria-label") || "Чаты");
+      sidebarInput.value = "";
+      const searchUrl = new URL(sidebarInput.dataset.globalSearchUrl, location.origin);
+      searchUrl.searchParams.delete("archived");
+      if (id) searchUrl.searchParams.set("folder", id);
+      else searchUrl.searchParams.delete("folder");
+      sidebarInput.dataset.globalSearchUrl = searchUrl.pathname + searchUrl.search;
+      resetSidebarSearch();
+      if (sidebarInput.closest(".is-mobile-search")) document.getElementById("mobileSearchToggle")?.click();
+      const title = document.querySelector(".mobile-chat-title");
+      if (title) title.textContent = next.dataset.folderName || "Sovietgram";
+      const allRead = document.getElementById("markAllChatsReadForm");
+      if (allRead?.elements.folder_id) {
+        allRead.elements.folder_id.value = id;
+        allRead.elements.next.value = url.pathname + url.search;
+        const button = allRead.querySelector("button");
+        const label = id ? "Прочитать папку" : "Прочитать все чаты, включая архив";
+        button.setAttribute("aria-label", label);
+        button.title = label;
+      }
+      const home = new URL(chatTools.dataset.homeUrl, location.origin);
+      if (id) home.searchParams.set("folder", id);
+      const back = document.querySelector(".mobile-back");
+      if (back) back.href = home.pathname + home.search;
+      const archiveReturn = document.getElementById("chatHeaderArchiveReturn");
+      if (archiveReturn) {
+        if (!id && archiveReturn.dataset.membershipArchived === "true") home.searchParams.set("archived", "1");
+        archiveReturn.value = home.pathname + home.search;
+      }
+      const mainPin = document.getElementById("chatHeaderMainPin");
+      if (mainPin) mainPin.hidden = Boolean(id);
+      window.SovietgramArchive?.setFolder?.(id);
+      loadChatFilter();
+    }
+    window.SovietgramSidebar = {
+      refresh: () => refreshSidebar(true),
+      switchFolder(id, { history = true, focus = false } = {}) {
+        if (!chatTools || chatTools.dataset.archived === "true" || !/^\d*$/.test(id) ||
+            window.SovietgramArchive?.canSwitchFolder?.() === false) return Promise.resolve(false);
+        if (id === chatTools.dataset.folderId && !switching) return Promise.resolve(true);
+        return refreshSidebar(true, { id, history, focus });
+      },
+    };
     window.setInterval(refreshSidebar, 5000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshSidebar();

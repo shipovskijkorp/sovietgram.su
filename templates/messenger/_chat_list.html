@@ -1,6 +1,11 @@
 {% load static %}
     {% include 'messenger/_folder_tabs.html' %}
-    <section class="chat-list{% if not chats %}{% if active_folder or not archived_count or show_archived %} chat-list--empty{% endif %}{% endif %}" id="chatList" data-account-id="{{ request.user.pk }}" data-archive-count="{{ archived_count }}" data-archive-unread="{{ archived_unread_count }}" data-archive-loud-unread="{{ archive_has_loud_unread|yesno:'true,false' }}" data-archive-hidden="{{ request.user.archive_in_main_menu|yesno:'true,false' }}" data-refresh-url="{% url 'messenger:sidebar_snapshot' %}{% if show_archived %}?archived=1{% elif active_folder %}?folder={{ active_folder.pk }}{% endif %}" aria-label="{% if show_archived %}Архив{% elif active_folder %}{{ active_folder.name }}{% else %}Чаты{% endif %}">
+    <section class="chat-list{% if not chats %}{% if active_folder or not archived_count or show_archived %} chat-list--empty{% endif %}{% endif %}" id="chatList" data-folder-id="{{ active_folder.pk|default:'' }}" data-folder-name="{{ active_folder.name|default:'' }}" data-account-id="{{ request.user.pk }}" data-archive-count="{{ archived_count }}" data-archive-unread="{{ archived_unread_count }}" data-archive-loud-unread="{{ archive_has_loud_unread|yesno:'true,false' }}" data-archive-hidden="{{ request.user.archive_in_main_menu|yesno:'true,false' }}" data-refresh-url="{% url 'messenger:sidebar_snapshot' %}{% if show_archived %}?archived=1{% elif active_folder %}?folder={{ active_folder.pk }}{% endif %}" aria-label="{% if show_archived %}Архив{% elif active_folder %}{{ active_folder.name }}{% else %}Чаты{% endif %}">
+      {% if active_folder %}
+        {% for tab in folder_tabs %}{% if tab.active and tab.pending_updates %}
+          <a class="chat-folder-update-row" data-folder-updates-open href="{% url 'messenger:folder_share_updates' tab.id %}"><strong>В папке появились новые чаты</strong><span>Посмотреть и добавить</span></a>
+        {% endif %}{% endfor %}
+      {% endif %}
       {% if not show_archived and not active_folder and archived_count %}
         <a class="archive-folder-row{% if request.user.archive_in_main_menu %} archive-folder-row--concealed{% endif %}" data-archive-folder href="{% url 'messenger:home' %}?archived=1"{% if request.user.archive_in_main_menu %} hidden{% endif %}>
           <span class="archive-folder-row__avatar">
@@ -37,6 +42,7 @@
                 {% if chat.type == 'channel' %}Эфир пока тих{% elif chat.type == 'group' %}Собрание ещё не началось{% else %}Диалог создан{% endif %}
               {% endif %}
             </span>
+            {% if chat.folder_tags_ui %}<span class="chat-row__folder-tags" aria-label="Папки">{% for tag in chat.folder_tags_ui %}<span data-folder-color="{{ tag.color }}" title="{{ tag.name }}">{{ tag.name }}</span>{% endfor %}</span>{% endif %}
           </span>
           <span class="archive-select-marker" data-archive-select-marker aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="m6 12 4 4 8-8"/></svg></span>
           <span class="chat-row__flags">

@@ -6,7 +6,9 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from apps.accounts.models import User
-from .models import Chat, ChatFolder, ChatParticipant, Contact, Message
+from .models import (
+    Chat, ChatFolder, ChatFolderShareLink, ChatFolderShareSubscription, ChatParticipant, Contact, Message,
+)
 from .services import apply_archive_rules_on_new_message, get_or_create_direct_chat
 from .views import _folder_sidebar_context
 
@@ -193,3 +195,148 @@ class ChatFolderTests(TestCase):
         self.assertFalse(self.member(self.first).is_archived)
         self.assertFalse(self.member(self.second).is_archived)
         self.assertEqual(set(self.folder_ids(folder)), {self.first.pk, self.second.pk})
+
+    def test_metadata_defaults_validation_and_legacy_edit_are_account_scoped(self):
+        old = self.create()
+        custom = self.create(name="News", icon="📢", color=0)
+        data = self.client.get(self.url).json()
+        first, second = data["folders"]
+        self.assertEqual((first["icon"], first["color"], first["position"]), ("", None, 0))
+        self.assertEqual((second["icon"], second["color"], second["position"]), ("📢", 0, 1))
+        self.assertIn("📢", data["icons"])
+        self.assertEqual(data["colors"], list(range(7)))
+        self.assertEqual(data["max_name_length"], 32)
+        self.assertTrue(data["suggested"])
+        for bad in ({"icon": "<svg>"}, {"icon": []}, {"color": True}, {"color": 7}, {"color": "0"}):
+            self.assertEqual(self.post("create", self.config(name="Invalid", **bad)).status_code, 400)
+        self.assertEqual(ChatFolder.objects.count(), 2)
+        response = self.post("edit", self.config(id=custom.pk, revision=custom.revision, name="New name"))
+        self.assertEqual(response.status_code, 200, response.content)
+        custom.refresh_from_db()
+        self.assertEqual((custom.icon, custom.color), ("📢", 0))
+        self.assertEqual(self.post("edit", self.config(
+            id=custom.pk, revision=custom.revision, name=custom.name, icon="", color=None,
+        )).status_code, 200)
+        custom.refresh_from_db()
+        self.assertEqual((custom.icon, custom.color), ("", None))
+        self.assertEqual(old.revision, 1)
+
+    def test_atomic_reorder_checks_permutation_account_and_stale_state(self):
+        first, second, third = (self.create(name=name) for name in ("One", "Two", "Three"))
+        foreign = ChatFolder.objects.create(owner=self.bob, name="Alien")
+        current = [first.pk, second.pk, third.pk]
+        desired = list(reversed(current))
+        for order in ([third.pk], [third.pk, third.pk, first.pk], [third.pk, first.pk, foreign.pk], [True]):
+            self.assertEqual(self.post("reorder", {"order": order, "previous_order": current}).status_code, 400)
+        self.assertEqual(self.post("reorder", {"order": desired, "previous_order": current}, self.bob.pk).status_code, 409)
+        result = self.post("reorder", {"order": desired, "previous_order": current})
+        self.assertEqual(result.status_code, 200, result.content)
+        ordered = result.json()["folders"]
+        self.assertEqual([row["id"] for row in ordered], desired)
+        self.assertEqual([row["position"] for row in ordered], [0, 1, 2])
+        self.assertEqual([row["revision"] for row in ordered], [2, 1, 2])
+        self.assertEqual(self.post("reorder", {"order": current, "previous_order": current}).status_code, 409)
+        sidebar = self.client.get(reverse("messenger:home"))
+        self.assertEqual([row["id"] for row in sidebar.context["folder_tabs"]], desired)
+        foreign.refresh_from_db()
+        self.assertEqual(foreign.revision, 1)
+
+    def test_dynamic_pin_is_explicit_and_unpin_keeps_inclusion_until_removed(self):
+        folder = self.create(categories=["contacts"], exclude_archived=True, exclude_muted=True)
+        self.assertEqual(self.action(folder, "pin", [self.first]).status_code, 200)
+        ChatParticipant.objects.filter(chat=self.first, user=self.alice).update(is_archived=True, is_muted=True)
+        Contact.objects.filter(owner=self.alice, user=self.bob).delete()
+        self.assertEqual(self.folder_ids(folder), [self.first.pk])
+        self.assertEqual(self.action(folder, "unpin", [self.first]).status_code, 200)
+        folder.refresh_from_db()
+        self.assertEqual(folder.pinned_chat_ids, [])
+        self.assertEqual(folder.included_chat_ids, [self.first.pk])
+        self.assertEqual(self.folder_ids(folder), [self.first.pk])
+        self.assertEqual(self.post("membership", {
+            "id": folder.pk, "revision": folder.revision, "chat_id": self.first.pk, "mode": "exclude",
+        }).status_code, 200)
+        folder.pinned_chat_ids = [self.first.pk]  # Stale/legacy state cannot beat an explicit exclusion.
+        folder.save(update_fields=["pinned_chat_ids"])
+        self.assertEqual(self.folder_ids(folder), [])
+
+    def test_badges_count_chats_not_messages_and_preserve_muted_state(self):
+        folder = self.create(categories=["contacts", "noncontacts", "groups"])
+        for _ in range(3):
+            Message.objects.create(chat=self.first, sender=self.bob, text="Incoming")
+        ChatParticipant.objects.filter(chat=self.second, user=self.alice).update(
+            is_muted=True, marked_unread_at=self.second.updated_at,
+        )
+        api_folder = self.client.get(self.url).json()["folders"][0]
+        self.assertEqual((api_folder["unread"], api_folder["unread_count"], api_folder["unread_muted_count"]), (2, 1, 1))
+        tab = _folder_sidebar_context(self.alice, raw_folder=folder.pk)["folder_tabs"][0]
+        self.assertEqual((tab["unread"], tab["unread_muted"], tab["loud_unread"]), (2, 1, 1))
+        self.assertTrue(tab["has_loud_unread"])
+
+    def test_muted_mention_exception_uses_real_visible_message_tokens(self):
+        folder = self.create(categories=["groups"], exclude_muted=True, exclude_read=True)
+        ChatParticipant.objects.filter(chat=self.group, user=self.alice).update(is_muted=True)
+        Message.objects.create(chat=self.group, sender=self.bob, text="Not a mention: `@alice`")
+        self.assertEqual(self.folder_ids(folder), [])
+        mention = Message.objects.create(chat=self.group, sender=self.bob, text="Hi @Alice!")
+        self.assertEqual(self.folder_ids(folder), [self.group.pk])
+        chat = next(item for item in self.client.get(self.url).json()["chats"] if item["id"] == self.group.pk)
+        self.assertTrue(chat["mentioned"])
+        ChatParticipant.objects.filter(chat=self.group, user=self.alice).update(is_archived=True)
+        self.assertEqual(self.folder_ids(folder), [])
+        ChatParticipant.objects.filter(chat=self.group, user=self.alice).update(
+            is_archived=False, read_through_id=mention.pk,
+        )
+        self.assertEqual(self.folder_ids(folder), [])
+
+    def test_categories_distinguish_publication_rooms_and_saved_and_suggestions_are_creatable(self):
+        channel = Chat.objects.create(type=Chat.Type.CHANNEL, title="News")
+        ChatParticipant.objects.create(chat=channel, user=self.alice)
+        saved = get_or_create_direct_chat(self.alice, self.alice)
+        base = self.client.get(self.url).json()
+        self.assertEqual({chat["id"]: chat["category"] for chat in base["chats"]}, {
+            self.first.pk: "contacts", self.second.pk: "noncontacts", self.group.pk: "groups",
+            channel.pk: "channels", saved.pk: "saved",
+        })
+        shareable = {chat["id"] for chat in base["chats"] if chat["can_share_folder"]}
+        self.assertEqual(shareable, {self.group.pk})
+        self.assertNotIn("bots", base["categories"])
+        unread = next(item for item in base["suggested"] if item["key"] == "unread")
+        result = self.post("create", unread)
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertNotIn("unread", [item["key"] for item in self.client.get(self.url).json()["suggested"]])
+
+    def test_imported_folder_updates_and_selective_leave_integrate_with_personal_api(self):
+        self.group.username = "group"
+        self.group.save(update_fields=["username"])
+        leave_group = Chat.objects.create(type=Chat.Type.GROUP, title="Leave group", username="leavegroup")
+        ChatParticipant.objects.create(chat=leave_group, user=self.bob, role=ChatParticipant.Role.OWNER)
+        ChatParticipant.objects.create(chat=leave_group, user=self.alice)
+        source = ChatFolder.objects.create(owner=self.bob, name="Source")
+        link = ChatFolderShareLink.objects.create(folder=source, chat_ids=[leave_group.pk, self.group.pk])
+        folder = ChatFolder.objects.create(owner=self.alice, name="Imported", imported_source_id=source.pk,
+                                           included_chat_ids=[leave_group.pk])
+        ChatFolderShareSubscription.objects.create(folder=folder, link=link, seen_chat_ids=[leave_group.pk],
+                                                   joined_chat_ids=[leave_group.pk])
+        folder_payload = self.client.get(self.url).json()["folders"][0]
+        self.assertTrue(folder_payload["imported"])
+        self.assertTrue(folder_payload["has_share_updates"])
+        self.assertEqual(folder_payload["updates_url"], reverse("messenger:folder_share_updates", args=[folder.pk]))
+        self.assertEqual(folder_payload["leave_chats"], [{"id": leave_group.pk, "name": "Leave group", "suggested": True}])
+        tab = self.client.get(reverse("messenger:home")).context["folder_tabs"][0]
+        self.assertTrue(tab["imported"])
+        self.assertTrue(tab["pending_updates"])
+
+        rule_edit = self.config(id=folder.pk, revision=folder.revision, name=folder.name,
+                                categories=["groups"], included=[leave_group.pk])
+        self.assertEqual(self.post("edit", rule_edit).status_code, 400)
+        invalid_delete = {"id": folder.pk, "revision": folder.revision,
+                          "leave_chat_ids": [leave_group.pk, self.group.pk]}
+        self.assertEqual(self.post("delete", invalid_delete).status_code, 400)
+        self.assertTrue(ChatFolder.objects.filter(pk=folder.pk).exists())
+        self.assertTrue(ChatParticipant.objects.filter(chat=leave_group, user=self.alice).exists())
+
+        response = self.post("delete", {**invalid_delete, "leave_chat_ids": [leave_group.pk]})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(ChatFolder.objects.filter(pk=folder.pk).exists())
+        self.assertFalse(ChatParticipant.objects.filter(chat=leave_group, user=self.alice).exists())
+        self.assertTrue(ChatParticipant.objects.filter(chat=self.group, user=self.alice).exists())

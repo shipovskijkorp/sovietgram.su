@@ -35,6 +35,7 @@ class User(AbstractUser):
         choices=Theme.choices,
         default=Theme.LIGHT,
     )
+    show_folder_tags = models.BooleanField(default=False)
     enter_to_send = models.BooleanField("отправка по Enter", default=True)
     media_preload = models.BooleanField("предзагрузка аудио и видео", default=True)
     notification_preferences = models.JSONField(default=dict, blank=True)

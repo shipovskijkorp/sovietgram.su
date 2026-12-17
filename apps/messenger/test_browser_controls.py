@@ -1068,8 +1068,108 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#chatFoldersClose")
         self.hidden("#chatFoldersDialog")
 
-    def test_shared_folder_link_management(self):
+    def test_folder_tabs_keep_chat_and_draft_and_scope_read_actions(self):
         from .models import ChatFolder
+
+        work = ChatFolder.objects.create(owner=self.owner, name="Работа", included_chat_ids=[self.group.pk],
+                                         position=0, icon="📁", color=2)
+        news = ChatFolder.objects.create(owner=self.owner, name="Новости", categories=["channels"], position=1)
+        group_message = Message.objects.create(chat=self.group, sender=self.peer, text="Unread work")
+        channel_message = Message.objects.create(chat=self.channel, sender=self.peer, text="Unread news")
+        self.go(self.direct)
+        self.page.evaluate("window.folderSwitchSentinel = 'same document'")
+        draft = self.page.locator("#messageInput")
+        draft.fill("Папка не должна закрывать чат")
+        work_tab = f'#chatFolderTabs [data-folder-tab="{work.pk}"]'
+        news_tab = f'#chatFolderTabs [data-folder-tab="{news.pk}"]'
+        self.expect(self.page.locator(work_tab)).to_have_attribute("data-folder-color", "2")
+        self.assertGreater(self.page.locator("#desktopChatSidebar").bounding_box()["x"], 0)
+        self.assertLess(self.page.locator("#chatFolderTabs").bounding_box()["x"],
+                        self.page.locator("#desktopChatSidebar").bounding_box()["x"])
+        self.click(work_tab)
+        self.expect(self.page.locator(work_tab)).to_have_attribute("aria-current", "page")
+        self.visible(f'#chatList [data-chat-id="{self.group.pk}"]')
+        self.expect(self.page.locator(f'#chatList [data-chat-id="{self.channel.pk}"]')).to_have_count(0)
+        self.expect(self.page).to_have_url(re.compile(rf"/chat/{self.direct.pk}/\?folder={work.pk}$"))
+        self.expect(draft).to_have_value("Папка не должна закрывать чат")
+        self.assertEqual(self.page.evaluate("window.folderSwitchSentinel"), "same document")
+        self.page.locator(work_tab).click(button="right")
+        self.visible("#chatFolderTabMenu")
+        self.click('#chatFolderTabMenu [data-folder-tab-action="read"]')
+        self.expect(self.page.locator("#toast")).to_have_text("Папка отмечена прочитанной.")
+        self.assertGreaterEqual(
+            ChatParticipant.objects.get(chat=self.group, user=self.owner).read_through_id, group_message.pk)
+        self.assertLess(
+            ChatParticipant.objects.get(chat=self.channel, user=self.owner).read_through_id, channel_message.pk)
+        self.click(news_tab)
+        self.expect(self.page.locator(news_tab)).to_have_attribute("aria-current", "page")
+        self.visible(f'#chatList [data-chat-id="{self.channel.pk}"]')
+        self.page.go_back()
+        self.expect(self.page.locator(work_tab)).to_have_attribute("aria-current", "page")
+        self.expect(draft).to_have_value("Папка не должна закрывать чат")
+        self.assertEqual(self.page.evaluate("window.folderSwitchSentinel"), "same document")
+
+    def test_chat_folder_tags_can_be_switched_on_and_off(self):
+        from .models import ChatFolder
+
+        ChatFolder.objects.create(owner=self.owner, name="Состав", included_chat_ids=[self.group.pk],
+                                  color=2, position=0)
+        ChatFolder.objects.create(owner=self.owner, name="Группы", categories=["groups"],
+                                  color=4, position=1)
+        ChatFolder.objects.create(owner=self.owner, name="Без метки", categories=["groups"], position=2)
+        self.go(self.direct, query="?manage_folders=1")
+        toggle = self.page.get_by_role("checkbox", name="Показывать метки папок")
+        row = self.page.locator(f'#chatList [data-chat-id="{self.group.pk}"]')
+        tags = row.locator(".chat-row__folder-tags > span")
+        self.visible("#chatFoldersDialog")
+        self.expect(toggle).not_to_be_checked()
+        self.expect(tags).to_have_count(0)
+        toggle.check()
+        self.expect(tags).to_have_text(["Состав", "Группы"])
+        self.expect(tags.first).to_have_attribute("data-folder-color", "2")
+        self.go(self.direct, query="?manage_folders=1")
+        self.expect(toggle).to_be_checked()
+        self.expect(tags).to_have_count(2)
+        toggle.uncheck()
+        self.expect(tags).to_have_count(0)
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.show_folder_tags)
+
+    def test_desktop_folder_rail_changes_order_with_drag(self):
+        from .models import ChatFolder
+
+        first = ChatFolder.objects.create(owner=self.owner, name="Первая", position=0)
+        second = ChatFolder.objects.create(owner=self.owner, name="Вторая", position=1)
+        self.go(self.direct)
+        rail = self.page.locator("#chatFolderTabs")
+        before = rail.locator(f'[data-folder-tab="{first.pk}"]')
+        after = rail.locator(f'[data-folder-tab="{second.pk}"]')
+        bounds = after.bounding_box()
+        before.drag_to(after, target_position={"x": bounds["width"]/2, "y": bounds["height"]-3})
+        self.expect(self.page.locator("#toast")).to_have_text("Порядок папок сохранён.")
+        self.expect(rail.locator("a[data-folder-tab]").nth(1)).to_have_attribute("data-folder-tab", str(second.pk))
+        self.assertEqual(list(ChatFolder.objects.filter(owner=self.owner).order_by("position").values_list("pk", flat=True)),
+                         [second.pk, first.pk])
+        self.expect(self.page).to_have_url(re.compile(rf"/chat/{self.direct.pk}/$"))
+
+    def test_swiping_between_folders_does_not_archive_a_chat(self):
+        from .models import ChatFolder
+
+        folder = ChatFolder.objects.create(owner=self.owner, name="Работа", included_chat_ids=[self.group.pk])
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.go()
+        self.page.locator(f'#chatList [data-chat-id="{self.group.pk}"]').evaluate("""row => {
+            const touch = (x) => new Touch({identifier: 1, target: row, clientX: x, clientY: 210});
+            row.dispatchEvent(new TouchEvent("touchstart", {bubbles:true, touches:[touch(250)]}));
+            row.dispatchEvent(new TouchEvent("touchmove", {bubbles:true, cancelable:true, touches:[touch(120)]}));
+            row.dispatchEvent(new TouchEvent("touchend", {bubbles:true, cancelable:true, changedTouches:[touch(50)]}));
+        }""")
+        self.expect(self.page.locator(f'#chatFolderTabs [data-folder-tab="{folder.pk}"]')).to_have_attribute("aria-current", "page")
+        self.assertFalse(ChatParticipant.objects.get(chat=self.group, user=self.owner).is_archived)
+        self.expect(self.page.locator("#chatFolderTabs")).to_have_css("flex-direction", "row")
+
+    def test_shared_folder_link_management(self):
+        from .models import ChatFolder, ChatFolderShareLink
 
         self.group.title="Public folder group"
         self.group.username="browser_folder_group"
@@ -1079,16 +1179,21 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.go(query="?manage_folders=1")
         self.visible("#chatFoldersDialog")
         card=self.page.locator(".folder-card").filter(has_text="Shared folder")
-        card.get_by_role("button",name="Поделиться",exact=True).click()
+        card.get_by_role("button", name="Действия с папкой Shared folder").click()
+        card.get_by_role("button", name="Поделиться", exact=True).click()
         self.page.get_by_role("checkbox",name="Public folder group",exact=False).check()
         self.expect(self.page.locator('input[name="chat_ids"]')).to_have_count(1)
         self.page.get_by_role("button",name="Создать ссылку",exact=True).click()
         self.visible("#folderShareUrl")
-        folder.refresh_from_db()
-        self.assertIsNotNone(folder.share_token)
-        self.assertEqual(folder.shared_chat_ids,[self.group.pk])
-        self.page.get_by_role("link",name="Предпросмотр",exact=True).click()
-        self.expect(self.page.locator("h1")).to_have_text("Shared folder")
+        link = ChatFolderShareLink.objects.get(folder=folder)
+        self.assertEqual(link.chat_ids, [self.group.pk])
+        url_before_share = self.page.url
+        self.visible("#folderShareDialog")
+        with self.page.expect_popup() as preview:
+            self.page.get_by_role("link", name="Предпросмотр", exact=True).click()
+        self.expect(preview.value.locator("h1")).to_have_text("Shared folder")
+        preview.value.close()
+        self.assertEqual(self.page.url, url_before_share)
         from django.test import Client
         recipient=Client()
         recipient.force_login(self.other)
@@ -1102,18 +1207,23 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         peer_page=peer_context.new_page()
         peer_page.set_default_timeout(8000)
         peer_page.on("pageerror",lambda error:self.errors.append(str(error)))
-        peer_page.goto(self.live_server_url+reverse("messenger:shared_folder",args=[folder.share_token]),wait_until="domcontentloaded")
+        peer_page.goto(self.live_server_url+reverse("messenger:shared_folder",args=[link.token]),wait_until="domcontentloaded")
         self.expect(peer_page.get_by_role("checkbox",name="Public folder group",exact=False)).to_be_checked()
-        peer_page.get_by_role("button",name="Добавить папку и вступить").click()
+        peer_page.get_by_role("button",name="Добавить папку", exact=True).click()
         imported=ChatFolder.objects.get(owner=self.other,imported_source_id=folder.pk)
         self.expect(peer_page).to_have_url(re.compile(r"\?folder="+str(imported.pk)+r"$"))
         self.assertEqual(imported.included_chat_ids,[self.group.pk])
         self.assertTrue(ChatParticipant.objects.filter(chat=self.group,user=self.other).exists())
-        self.page.get_by_role("link",name="Управлять ссылкой").click()
-        self.page.get_by_role("button",name="Отозвать ссылку").click()
+        self.page.locator("[data-folder-share-close]").click()
+        self.hidden("#folderShareDialog")
+        self.visible("#chatFoldersDialog")
+        card.get_by_role("button", name="Действия с папкой Shared folder").click()
+        card.get_by_role("button", name="Поделиться", exact=True).click()
+        self.page.locator(f'#folderShareDialog a[data-folder-share-nav][href$="?link={link.pk}"]').click()
+        self.page.locator("#folderShareDialog summary").filter(has_text="Отозвать ссылку").click()
+        self.page.get_by_role("button", name="Подтвердить отзыв ссылки").click()
         self.hidden("#folderShareUrl")
-        folder.refresh_from_db()
-        self.assertIsNone(folder.share_token)
+        self.assertFalse(ChatFolderShareLink.objects.filter(pk=link.pk).exists())
 
     def test_photo_editor_and_media_spoiler_from_real_controls(self):
         from PIL import Image
@@ -1988,3 +2098,74 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.page.keyboard.press("Escape")
         self.hidden("#reportDialog")
         self.visible("#userProfileOverlay")
+
+    def test_manager_editor_uses_picker_and_preserves_chat(self):
+        from .models import ChatFolder
+
+        self.page.set_viewport_size({"width":390,"height":844})
+        self.go(query="?manage_folders=1")
+        dialog = self.page.locator("#chatFoldersDialog")
+        self.visible("#chatFoldersDialog")
+        self.expect(dialog.get_by_role("heading",name="Рекомендуемые папки")).to_be_visible()
+        original_url = self.page.url
+        self.click("#chatFoldersNew")
+        self.visible("#chatFoldersEditor")
+        self.expect(self.page.locator("#chatFolderName")).to_be_focused()
+        self.page.locator("#chatFolderName").fill("Работа")
+        self.click("#chatFolderInclude")
+        self.visible("#chatFolderPickerPane")
+        self.hidden("#chatFoldersEditor")
+        self.page.locator("input[data-folder-category='groups']").check()
+        self.page.locator("#chatFolderSearch").fill("channel")
+        self.page.get_by_role("checkbox",name="UI test channel",exact=False).check()
+        self.click("#chatFolderPickerDone")
+        self.expect(dialog.locator("#chatFolderIncludedSummary")).to_contain_text("UI test channel")
+        self.page.keyboard.press("Escape")
+        self.visible("#chatFolderConfirmPane")
+        self.click("#chatFolderConfirmCancel")
+        self.visible("#chatFoldersEditor")
+        self.click("#chatFolderExclude")
+        self.page.locator("input[data-folder-flag='exclude_muted']").check()
+        self.page.keyboard.press("Escape")
+        self.expect(dialog.locator("#chatFolderExcludedSummary")).not_to_contain_text("Без уведомлений")
+        self.click("#chatFolderExclude")
+        self.page.locator("input[data-folder-flag='exclude_archived']").check()
+        self.page.locator("#chatFolderSearch").fill("group")
+        self.page.get_by_role("checkbox",name="UI test group",exact=False).check()
+        self.click("#chatFolderPickerDone")
+        dialog.get_by_role("radio",name="Работа",exact=True).check()
+        dialog.get_by_role("radio",name="Синий",exact=True).check()
+        self.click("#chatFolderSave")
+        self.visible("[data-folder-card-id]")
+        folder = ChatFolder.objects.get(name="Работа",owner=self.owner)
+        self.assertEqual(folder.categories,["groups"])
+        self.assertEqual(folder.included_chat_ids,[self.channel.pk])
+        self.assertEqual(folder.excluded_chat_ids,[self.group.pk])
+        self.assertEqual(folder.icon,"💼")
+        self.assertEqual(folder.color,5)
+        self.assertFalse(folder.exclude_muted)
+        self.assertTrue(folder.exclude_archived)
+        self.expect(self.page).to_have_url(original_url)
+        dialog.get_by_role("button",name="Добавить папку Личные",exact=True).click()
+        personal = dialog.get_by_role("button",name="Изменить папку Личные",exact=True)
+        self.expect(personal).to_be_visible()
+        self.click("#chatFoldersReorder")
+        dialog.get_by_role("button",name="Переместить выше: Личные").click()
+        self.click("#chatFoldersReorderSave")
+        self.expect(dialog).to_have_attribute("aria-busy","false")
+        self.expect(dialog.locator("[data-folder-card-id]").first).to_contain_text("Личные")
+        self.assertEqual(ChatFolder.objects.filter(owner=self.owner).first().name,"Личные")
+        dialog.get_by_role("button",name="Действия с папкой Работа",exact=True).click()
+        self.expect(dialog.get_by_role("button",name="Поделиться",exact=True)).to_have_count(0)
+        dialog.get_by_role("button",name="Удалить",exact=True).click()
+        self.visible("#chatFolderConfirmPane")
+        self.click("#chatFolderConfirmCancel")
+        self.visible("#chatFoldersListPane")
+        dialog.get_by_role("button",name="Действия с папкой Работа",exact=True).click()
+        dialog.get_by_role("button",name="Удалить",exact=True).click()
+        self.click("#chatFolderDeleteConfirm")
+        self.expect(dialog.locator(f'[data-folder-card-id="{folder.pk}"]')).to_have_count(0)
+        self.assertFalse(ChatFolder.objects.filter(pk=folder.pk).exists())
+        self.assertTrue(ChatParticipant.objects.filter(chat=self.channel,user=self.owner).exists())
+        self.page.keyboard.press("Escape")
+        self.hidden("#chatFoldersDialog")

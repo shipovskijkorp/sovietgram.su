@@ -14,3 +14,13 @@
 .folder-share-item small{font-size:12px;color:var(--muted);margin-top:4px;}
 .folder-share-form .primary-button{text-align:center;}
 .folder-share-form .primary-button:disabled{opacity:.5;cursor:default;}
+.folder-share-links{display:grid;gap:8px;margin-block:0 16px}
+.folder-share-links a{color:inherit;text-decoration:none}
+.folder-share-links a[aria-current="true"]{border-color:var(--red)}
+.folder-share-links .folder-share-chevron{flex:none;color:var(--muted)}
+.folder-share-name{display:grid;gap:4px;font-weight:600}
+.folder-share-name small{font-weight:400;color:var(--muted)}
+.folder-share-name input{width:100%;padding:10px;box-sizing:border-box;font:inherit;color:var(--ink);background:var(--panel-strong);border:1px solid var(--line);border-radius:8px}
+.folder-share-revoke{margin-top:16px}
+.folder-share-revoke summary{color:var(--red);cursor:pointer}
+.folder-share-actions button[hidden]{display:none}
