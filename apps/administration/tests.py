@@ -66,6 +66,34 @@ class PlatformAdministrationTests(TestCase):
         return self.client_for(reporter).post(self.route("submit_report",kind,target.pk),
             {"account_id":reporter.pk,"reason":"spam","details":"Test report",**extra})
 
+    def test_panel_uses_short_labels_and_preserves_filters(self):
+        client = self.client_for(self.owner)
+        sections = (
+            ("users", "Пользователи", ("АККАУНТЫ", "Поиск, статус и глобальные роли.")),
+            ("communities", "Сообщества", ("ГРУППЫ И КАНАЛЫ", "Поиск и управление публичной доступностью.")),
+            ("reports", "Жалобы", ("МОДЕРАЦИЯ", "Очередь обращений пользователей.")),
+            ("audit", "Журнал действий", ("БЕЗОПАСНОСТЬ", "Изменения ролей, блокировки и решения по жалобам.")),
+            ("operations", "Состояние сервера", ("Границы мониторинга", "Состояние определяется по отметкам")),
+        )
+        for screen, title, removed in sections:
+            with self.subTest(screen=screen):
+                response = client.get(self.route(screen))
+                self.assertContains(response, f"<h1>{title}</h1>", html=True)
+                self.assertContains(response, "<small>Владелец</small>", html=True)
+                self.assertNotContains(response, "Владелец платформы")
+                for copy in removed:
+                    self.assertNotContains(response, copy)
+                if screen in {"users", "communities"}:
+                    self.assertContains(response, 'placeholder="Поиск" aria-label="Поиск"', count=1)
+        users = client.get(self.route("users"), {"q": self.owner.username})
+        self.assertContains(users, f"@{self.owner.username}")
+        self.assertContains(users, "<td>Владелец</td>", html=True)
+        self.assertNotContains(users, f"@{self.peer.username}")
+        self.assertContains(client.get(self.route("user_detail", self.owner.pk)),
+                            '<span class="platform-status">Владелец</span>', html=True)
+        self.assertContains(client.get(self.route("communities"), {"q": self.group.username}), self.group.title)
+        self.assertContains(client.get(self.route("operations")), "Фоновые задачи")
+
     def test_role_hierarchy_and_two_factor_requirement(self):
         dashboard = self.route("dashboard")
         self.assertEqual(Client().get(dashboard).status_code,302)

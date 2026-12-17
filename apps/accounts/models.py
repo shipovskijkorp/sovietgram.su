@@ -96,6 +96,12 @@ class User(AbstractUser):
     two_factor_failure_window = models.DateTimeField(null=True, blank=True, editable=False)
 
     @property
+    def platform_role_label(self):
+        if self.platform_role == self.PlatformRole.OWNER:
+            return "Владелец"
+        return self.get_platform_role_display()
+
+    @property
     def two_factor_enabled(self):
         return bool(self.two_factor_secret)
 
