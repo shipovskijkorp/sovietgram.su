@@ -14,6 +14,19 @@ class EmailOrUsernameBackend(ModelBackend):
         return super().user_can_authenticate(user) and not user.platform_suspended_at
 
     def authenticate(self, request, username=None, password=None, otp=None, **kwargs):
+        # The Django authentication API always requires both factors.
+        with transaction.atomic():
+            user = self._password_user(username, password, **kwargs)
+            if user is None or (user.two_factor_enabled and not verify_factor_locked(user, otp)):
+                return None
+            return user
+
+    def check_first_factor(self, username, password):
+        """For the staged web login only; never returns an authenticated session."""
+        with transaction.atomic():
+            return self._password_user(username, password)
+
+    def _password_user(self, username, password, **kwargs):
         UserModel = get_user_model()
         identifier = username or kwargs.get(UserModel.USERNAME_FIELD)
         if not identifier or password is None:
@@ -24,15 +37,12 @@ class EmailOrUsernameBackend(ModelBackend):
         if user is None:
             UserModel().set_password(password)
             return None
-        with transaction.atomic():
-            user = UserModel._default_manager.select_for_update().filter(pk=user.pk).first()
-            if user is None or not user.check_password(password):
-                return None
-            if account_expired_for_inactivity(user):
-                delete_user_account(user)
-                return None
-            if not self.user_can_authenticate(user):
-                return None
-            if user.two_factor_enabled and not verify_factor_locked(user, otp):
-                return None
-            return user
+        user = UserModel._default_manager.select_for_update().filter(pk=user.pk).first()
+        if user is None or not user.check_password(password):
+            return None
+        if account_expired_for_inactivity(user):
+            delete_user_account(user)
+            return None
+        if not self.user_can_authenticate(user):
+            return None
+        return user

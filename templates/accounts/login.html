@@ -14,9 +14,7 @@
       <span>SOVIETGRAM</span>
     </a>
     <div class="auth-heading">
-      <p class="eyebrow">Линия связи</p>
       <h1>Вход</h1>
-      <p>Введите логин или почту и пароль. Остальное система бюрократически оформит сама.</p>
     </div>
 
     <form method="post" class="auth-form" novalidate>
@@ -37,17 +35,18 @@
         {% for error in form.password.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
       </label>
 
+      {% if form.otp %}
       <label class="field">
         <span>{{ form.otp.label }}</span>{{ form.otp }}
         {% for error in form.otp.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
       </label>
+      {% endif %}
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <button class="primary-button" type="submit">Войти</button>
     </form>
 
     <p class="auth-switch"><a href="{% url 'accounts:password_reset' %}">Забыли пароль?</a></p>
     <p class="auth-switch">Ещё нет учётной записи? <a href="{% url 'accounts:register' %}">Зарегистрироваться</a></p>
-    <p class="micro-copy">Связь устанавливается без бюрократии. Пока что.</p>
   </section>
 </main>
 {% endblock %}

@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block title %}Двухфакторная защита — Sovietgram{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block content %}
+<main class="auth-shell">
+  <section class="auth-card">
+    <button class="auth-theme-toggle" type="button" data-auth-theme-toggle aria-label="Переключить тему" title="Переключить тему">
+      <span data-auth-theme-icon aria-hidden="true">☾</span>
+    </button>
+    <a class="auth-brand" href="{% if adding %}{% url 'accounts:add_account' %}{% else %}{% url 'accounts:login' %}{% endif %}">
+      <span class="brand__mark">★</span>
+      <span>SOVIETGRAM</span>
+    </a>
+    <div class="auth-heading">
+      <h1>Двухфакторная защита</h1>
+      <p>Введите код из приложения-аутентификатора или резервный код.</p>
+    </div>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors|striptags }}</div>{% endif %}
+      <label class="field">
+        <span>{{ form.otp.label }}</span>
+        {{ form.otp }}
+        {% for error in form.otp.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+      </label>
+      <button class="primary-button" type="submit">Подтвердить</button>
+    </form>
+    <p class="auth-switch"><a href="{% if adding %}{% url 'accounts:add_account' %}{% else %}{% url 'accounts:login' %}{% endif %}">Назад</a></p>
+  </section>
+</main>
+{% endblock %}

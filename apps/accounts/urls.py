@@ -2,6 +2,8 @@ from django.urls import path
 
 from . import account_security, avatar_history, data_export, notification_preferences, security_events, storage_views, two_factor_views, share_qr, emoji_status
 
+from .login_factor import login_factor
+
 from .views import (
     SovietgramLoginView,
     SovietgramLogoutView,
@@ -24,6 +26,7 @@ app_name = "accounts"
 
 urlpatterns = [
     path("login/", SovietgramLoginView.as_view(), name="login"),
+    path("login/2fa/", login_factor, name="login_factor"),
     path("password/reset/", account_security.password_reset_request, name="password_reset"),
     path("password/reset/sent/", account_security.password_reset_sent, name="password_reset_sent"),
     path("password/reset/confirm/<str:token>/", account_security.password_reset_confirm, name="password_reset_confirm"),
