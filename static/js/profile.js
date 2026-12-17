@@ -500,6 +500,11 @@ function currentProfileEmoji(profile){
   return status.emoji;
 }
 function refreshProfileExtras(profile){
+  const qrButton = document.getElementById("userProfileQr");
+  if (qrButton) {
+    if (profile.username) qrButton.href = `/u/${encodeURIComponent(profile.username)}/qr/`;
+    else qrButton.removeAttribute("href");
+  }
   const emojiEdit=document.getElementById("userProfileEmojiEdit");
   if(emojiEdit){
     emojiEdit.hidden=!profile.is_self||!profile.emoji_status_url;
@@ -612,6 +617,7 @@ let contactsProfileClose = null;
 async function closeUserProfile() {
   if (!userProfileOverlay) return;
   document.getElementById("emojiStatusDialog")?.close?.();
+  document.getElementById("profileQrDialog")?.close?.();
   if (userProfileEditForm && !userProfileEditForm.hidden) {
     if (!await flushBioSave()) {
       showProfileToast("Не удалось сохранить «О себе». Изменения не сохранены.");
@@ -1207,11 +1213,6 @@ userProfileUsernameRow?.addEventListener("click", () => {
   const relative = openedProfile.profile_url || `/u/${encodeURIComponent(openedProfile.username)}/`;
   const absolute = new URL(relative, window.location.origin).href;
   void copyProfileText(absolute, "Ссылка на профиль скопирована");
-});
-
-document.getElementById("userProfileQr")?.addEventListener("click", () => {
-  if (!openedProfile?.username) return;
-  window.open(`/u/${encodeURIComponent(openedProfile.username)}/qr/`, "_blank", "noopener,noreferrer");
 });
 
 userProfileChannelCard?.addEventListener("contextmenu", openProfileChannelContext);

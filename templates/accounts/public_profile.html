@@ -27,7 +27,10 @@
 
       <div class="public-profile-title">
         <h1>{{ profile_user.display_name }}{% if profile_emoji_status.emoji %} <span class="profile-emoji-status" aria-label="Emoji-статус">{{ profile_emoji_status.emoji }}</span>{% endif %}</h1>
-        <p>@{{ profile_user.username }}</p>
+        <div class="profile-qr-identity">
+          <p>@{{ profile_user.username }}</p>
+          {% include 'accounts/_profile_qr_button.html' with qr_username=profile_user.username %}
+        </div>
 
         <div class="public-profile-actions">
           {% if request.user.is_authenticated %}
@@ -62,7 +65,6 @@
       </div>
 
       <button class="public-profile-copy" type="button" data-copy-profile data-profile-url="{% url 'accounts:public_profile' profile_user.username %}">Скопировать ссылку</button>
-      <a class="public-profile-copy" href="{% url 'accounts:profile_qr' profile_user.username %}" target="_blank" rel="noopener noreferrer">QR-код профиля</a>
     </div>
 
     {% if profile_user.bio and profile_bio_visible %}

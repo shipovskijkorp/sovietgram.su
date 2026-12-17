@@ -1,0 +1,5 @@
+<a class="profile-qr-button"{% if qr_button_id %} id="{{ qr_button_id }}"{% endif %}{% if qr_username %} href="{% url 'accounts:profile_qr' qr_username %}"{% endif %} data-profile-qr-open aria-haspopup="dialog" aria-label="QR-код профиля" title="QR-код профиля">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h4v4h-3m-4-3v3m6-7h1"/>
+  </svg>
+</a>

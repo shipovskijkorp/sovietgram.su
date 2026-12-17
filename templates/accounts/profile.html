@@ -68,7 +68,10 @@
 
         <div class="profile-hero-card__text">
           <strong>{{ request.user.display_name }}</strong>
-          <span>@{{ request.user.username }}</span>
+          <div class="profile-qr-identity">
+            <span>@{{ request.user.username }}</span>
+            {% include 'accounts/_profile_qr_button.html' with qr_username=request.user.username %}
+          </div>
           <small>Нажмите на фотографию, чтобы заменить её. PNG, JPEG или WebP, до 5 МБ.</small>
         </div>
 
@@ -85,7 +88,6 @@
           </div>
           <button class="link-button" type="button" data-copy-profile data-profile-url="{% url 'accounts:public_profile' request.user.username %}">Скопировать ссылку</button>
           <a class="link-button" href="{% url 'accounts:emoji_status' %}" data-emoji-status-open aria-haspopup="dialog">Emoji-статус</a>
-          <a class="link-button" href="{% url 'accounts:profile_qr' request.user.username %}" target="_blank" rel="noopener noreferrer">QR-код профиля</a>
         </div>
 
         <div class="profile-grid profile-grid--two">

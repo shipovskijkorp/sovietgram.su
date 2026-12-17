@@ -1,0 +1,23 @@
+<dialog id="profileQrDialog" class="profile-qr-dialog" aria-labelledby="profileQrDialogTitle">
+  <header class="profile-qr-dialog__header">
+    <h2 id="profileQrDialogTitle">QR-код профиля</h2>
+    <button class="profile-qr-button" id="profileQrClose" type="button" aria-label="Закрыть QR-код" autofocus>
+      <span class="tg-native-icon tg-native-icon--close" aria-hidden="true"></span>
+    </button>
+  </header>
+  <div id="profileQrBody" class="profile-qr-dialog__body" hidden>
+    <strong id="profileQrUsername"></strong>
+    <img id="profileQrImage" width="250" height="250" alt="QR-код ссылки на профиль">
+    <input id="profileQrAddress" type="text" readonly aria-label="Ссылка на профиль">
+    <div class="profile-qr-dialog__actions">
+      <button class="secondary-button" id="profileQrCopy" type="button">Скопировать ссылку</button>
+      <a class="primary-button" id="profileQrDownload" download="sovietgram-qr.png">Скачать PNG</a>
+    </div>
+    <p class="micro-copy" id="profileQrNotice" role="status" hidden></p>
+  </div>
+  <p class="profile-qr-dialog__message" id="profileQrLoading" role="status" hidden>Загрузка QR-кода…</p>
+  <div class="profile-qr-dialog__message" id="profileQrError" hidden>
+    <p role="status">Не удалось загрузить QR-код.</p>
+    <button class="secondary-button" id="profileQrRetry" type="button">Повторить</button>
+  </div>
+</dialog>

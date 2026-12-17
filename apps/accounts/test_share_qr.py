@@ -53,6 +53,20 @@ class ShareQrTests(TestCase):
         self.owner.save(update_fields=["is_active"])
         self.assertEqual(self.client.get(qr_url).status_code, 404)
 
+    def test_profile_overlay_api_reuses_public_png_and_url(self):
+        path = reverse("accounts:public_profile", args=[self.owner.username])
+        qr_url = reverse("accounts:profile_qr", args=[self.owner.username])
+        fallback = self.client.get(qr_url)
+        overlay = self.client.get(qr_url, {"format": "json"})
+        self.assertEqual(overlay.status_code, 200)
+        card = overlay.json()
+        self.assertEqual(card["title"], "@" + self.owner.username)
+        self.assertEqual(card["share_url"], "https://share.example" + path)
+        self.assertEqual(card["qr_png"], fallback.context["qr_png"])
+        self.assertIn("no-store", overlay["Cache-Control"])
+        self.assertEqual(overlay["Referrer-Policy"], "no-referrer")
+        self.assertEqual(overlay["X-Robots-Tag"], "noindex, nofollow")
+
     def test_invite_requires_authorized_member_and_does_not_consume_link(self):
         self.assertEqual(self.client.get(self.invite_url).status_code, 302)
         self.client.force_login(self.member)

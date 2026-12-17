@@ -190,6 +190,43 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#emojiStatusDialog")
         self.expect(self.page).to_have_url(settings_url)
 
+    def test_profile_qr_beside_username_opens_without_navigation(self):
+        self.enterContext(override_settings(SOVIETGRAM_PUBLIC_URL="https://share.example"))
+        path = reverse("accounts:public_profile", args=[self.peer.username])
+        self.go(self.direct, query="?profile=peer")
+        self.visible("#userProfileOverlay")
+        url = self.page.url
+        qr = self.page.locator("#userProfileQr")
+        self.expect(self.page.locator("#userProfileUsernameRow + #userProfileQr")).to_have_count(1)
+        self.click("#userProfileQr")
+        self.visible("#profileQrDialog[open]")
+        self.expect(self.page.locator("#profileQrUsername")).to_have_text("@peer")
+        self.expect(self.page.locator("#profileQrAddress")).to_have_value("https://share.example" + path)
+        self.expect(self.page.locator("#profileQrImage")).to_have_js_property("complete", True)
+        self.assertGreater(self.page.locator("#profileQrImage").evaluate("img => img.naturalWidth"), 0)
+        with self.page.expect_download() as downloading:
+            self.click("#profileQrDownload")
+        self.assertEqual(downloading.value.suggested_filename, "sovietgram-qr.png")
+        self.assertEqual(len(self.context.pages), 1)
+        self.page.keyboard.press("Escape")
+        self.hidden("#profileQrDialog")
+        self.visible("#userProfileOverlay")
+        self.expect(qr).to_be_focused()
+        self.expect(self.page).to_have_url(url)
+
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.context.clear_cookies()
+        standalone = self.live_server_url + path
+        self.page.goto(standalone, wait_until="domcontentloaded")
+        self.click(".profile-qr-identity [data-profile-qr-open]")
+        self.expect(self.page.locator("#profileQrUsername")).to_have_text("@peer")
+        box = self.page.locator("#profileQrDialog").bounding_box()
+        self.assertAlmostEqual(box["width"], 390, delta=1)
+        self.assertAlmostEqual(box["y"] + box["height"], 844, delta=1)
+        self.click("#profileQrClose")
+        self.hidden("#profileQrDialog")
+        self.expect(self.page).to_have_url(standalone)
+
     def test_admin_title_and_public_community_directory(self):
         self.group.title="Космическая группа"
         self.group.username="browser_cosmic"
