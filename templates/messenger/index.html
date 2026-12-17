@@ -6,6 +6,7 @@
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/messenger.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/contacts.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/community-directory.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/media.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/chat.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/voice-messages.css' %}?v={{ static_version }}">
@@ -1188,7 +1189,7 @@
 
   <nav class="profile-drawer__nav profile-drawer__nav--telegram" aria-label="Главное меню">
     <a href="{% url 'messenger:contacts' %}" id="contactsDrawerEntry" data-contacts-open aria-haspopup="dialog"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/></svg><strong>Контакты</strong></a>
-    <a href="{% url 'messenger:community_directory' %}" id="communityDirectoryEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><strong>Каталог сообществ</strong></a>
+    <a href="{% url 'messenger:community_directory' %}" id="communityDirectoryEntry" aria-haspopup="dialog"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><strong>Каталог сообществ</strong></a>
     <a id="archiveDrawerEntry" href="{% url 'messenger:home' %}?archived=1"{% if archived_count and not request.user.archive_in_main_menu %} hidden{% endif %}><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg><strong>Архив</strong><b id="archiveDrawerBadge"{% if not archived_unread_count %} hidden{% endif %}>{{ archived_unread_count }}</b></a>
     <a href="{% url 'messenger:my_join_requests' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3"/><path d="M3 20v-2a7 7 0 0 1 11-5.7M15 16l2.5 2.5L22 14"/></svg><strong>Мои заявки</strong></a>
     <a href="{% url 'messenger:home' %}?manage_stickers=1" data-open-stickers><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h16v10l-6 6H4zM14 20v-6h6M8 8h.01M15 8h.01M8 12c1.5 2 3 2 4 1"/></svg><strong>Наборы стикеров</strong></a>
@@ -1197,7 +1198,6 @@
     <a href="{% url 'accounts:public_profile' request.user.username %}" data-user-profile data-self-profile><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/></svg><strong>Мой профиль</strong></a>
     <a href="{% url 'messenger:create_community' %}?type=group" data-community-open="group"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6M18 13a5 5 0 0 1 4 5v2"/></svg><strong>Создать группу</strong></a>
     <a href="{% url 'messenger:create_community' %}?type=channel" data-community-open="channel"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10v4a2 2 0 0 0 2 2h4l10 4V4L9 8H5a2 2 0 0 0-2 2ZM8 16l2 5h3l-2-5M9 8v8"/></svg><strong>Создать канал</strong></a>
-    <a href="{% url 'messenger:calls' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2z"/></svg><strong>Звонки</strong></a>
     <a href="{% url 'messenger:saved_messages' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1Z"/></svg><strong>Избранное</strong></a>
     {% if request.user.platform_role %}<a href="{% url 'administration:dashboard' %}" id="platformAdminEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v6c0 4.5-3.1 7.5-8 9-4.9-1.5-8-4.5-8-9V6zM8.5 12l2.3 2.3 4.7-4.7"/></svg><strong>Администрирование</strong></a>{% endif %}
     <a href="{% url 'administration:my_reports' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 21V4l7 3 7-3v12l-7 3-7-3"/></svg><strong>Мои жалобы</strong></a>
@@ -1322,6 +1322,7 @@
 
 {% include 'accounts/_profile_overlay.html' %}
 {% include 'messenger/_contacts_dialog.html' %}
+{% include 'messenger/_community_directory_dialog.html' %}
 {% include 'accounts/_settings_overlay.html' %}
 
 <div class="sidebar-chat-context chat-menu chat-menu--telegram" id="sidebarChatContext" hidden>
@@ -1360,6 +1361,7 @@
 
 {% block extra_scripts %}
 <script src="{% static 'js/contacts.js' %}?v={{ static_version }}"></script>
+<script src="{% static 'js/community-directory.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/send-retry.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/durable-outbox.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/message-format.js' %}?v={{ static_version }}"></script>

@@ -1,0 +1,23 @@
+<div data-directory-results data-account-id="{{ request.user.pk }}">
+<div class="directory-results">
+  {% for chat in page %}
+  <article class="directory-entry">
+    <div class="directory-entry-avatar" aria-hidden="true">{% if chat.avatar %}<img src="{{ chat.avatar.url }}" alt="" loading="lazy">{% else %}{{ chat.title|default:"С"|slice:":2"|upper }}{% endif %}</div>
+    <div class="directory-entry-copy">
+      <strong>{{ chat.title|default:chat.username }}</strong>
+      <small>@{{ chat.username }} · {% if chat.type == 'channel' %}Канал{% else %}Группа{% endif %} · {{ chat.directory_members }} {% if chat.type == 'channel' %}подписчиков{% else %}участников{% endif %}</small>
+      {% if chat.description %}<p>{{ chat.description|truncatechars:240 }}</p>{% endif %}
+      {% if chat.joined %}<a class="directory-action" href="{% url 'messenger:chat' chat.pk %}">Открыть</a>
+      {% else %}<form method="post" action="{% url 'messenger:join_directory_chat' chat.username %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><button type="submit" class="directory-action">Вступить</button></form>{% endif %}
+    </div>
+  </article>
+  {% empty %}<p class="micro-copy" id="directoryEmpty">Сообщества не найдены.</p>{% endfor %}
+</div>
+{% if page.paginator.num_pages > 1 %}
+<nav class="directory-pagination" aria-label="Страницы каталога">
+  {% if page.has_previous %}<a data-directory-page href="{% url 'messenger:community_directory' %}?q={{ query|urlencode }}&amp;kind={{ kind }}&amp;sort={{ sort }}&amp;page={{ page.previous_page_number }}">Назад</a>{% endif %}
+  <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a data-directory-page href="{% url 'messenger:community_directory' %}?q={{ query|urlencode }}&amp;kind={{ kind }}&amp;sort={{ sort }}&amp;page={{ page.next_page_number }}">Далее</a>{% endif %}
+</nav>
+{% endif %}
+</div>

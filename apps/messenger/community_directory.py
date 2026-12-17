@@ -43,8 +43,10 @@ def community_directory(request):
     )
     ordering = {"popular": ("-directory_members", "-pk"), "new": ("-created_at", "-pk"), "active": ("-updated_at", "-pk")}
     page = Paginator(chats.order_by(*ordering[sort]), 20).get_page(request.GET.get("page"))
-    response = render(request, "messenger/community_directory.html",
+    template = ("messenger/_community_directory_results.html" if request.GET.get("fragment") == "1"
+                else "messenger/community_directory.html")
+    response = render(request, template,
                       {"page": page, "query": query, "kind": kind, "sort": sort})
     response["X-Robots-Tag"] = "noindex, nofollow"
-    response["Referrer-Policy"] = "no-referrer"
+    response["Referrer-Policy"] = "same-origin"
     return response

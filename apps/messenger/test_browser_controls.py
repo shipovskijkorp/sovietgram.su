@@ -188,13 +188,17 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.page.reload(wait_until="domcontentloaded")
         self.expect(self.page.locator(".message-group-author .message-admin-title")).to_have_text("Капитан")
         self.click("#profileMenuButton")
+        chat_url = self.page.url
         self.click("#communityDirectoryEntry")
+        self.visible("#communityDirectoryDialog[open]")
+        self.expect(self.page).to_have_url(chat_url)
         self.page.get_by_role("searchbox",name="Поиск сообществ").fill("КОРАБЛИ")
         self.page.get_by_role("button",name="Найти",exact=True).click()
         entry=self.page.locator(".directory-entry")
         self.expect(entry).to_contain_text("Космическая группа")
         entry.get_by_role("link",name="Открыть").click()
         self.visible("#messageInput")
+        self.hidden("#communityDirectoryDialog")
 
     def test_drawer_icons_and_directory_select_spacing(self):
         for theme, viewport in (
@@ -231,7 +235,14 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                     self.assertTrue(style["inheritsColor"])
                     self.assertTrue(style["fits"])
                 self.expect(nav.locator("[data-open-gifs] > svg.drawer-menu-icon")).to_have_count(1)
+                self.expect(nav.get_by_text("Звонки", exact=True)).to_have_count(0)
+                url = self.page.url
                 self.click("#communityDirectoryEntry")
+                self.visible("#communityDirectoryDialog[open]")
+                if viewport["width"] == 390:
+                    box = self.page.locator("#communityDirectoryDialog").bounding_box()
+                    self.assertAlmostEqual(box["width"], 390, delta=1)
+                    self.assertAlmostEqual(box["y"] + box["height"], 844, delta=1)
                 selects = self.page.locator(".directory-select")
                 self.expect(selects).to_have_count(2)
                 for wrapper in selects.all():
@@ -248,6 +259,44 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 self.page.get_by_role("button", name="Найти", exact=True).click()
                 self.expect(self.page.locator('select[name="kind"]')).to_have_value("channel")
                 self.expect(self.page.locator('select[name="sort"]')).to_have_value("active")
+                self.expect(self.page).to_have_url(url)
+                self.page.go_back()
+                self.hidden("#communityDirectoryDialog")
+                self.expect(self.page).to_have_url(url)
+
+    def test_community_directory_overlay_paginates_and_keeps_draft(self):
+        for index in range(21):
+            Chat.objects.create(type=Chat.Type.GROUP, title=f"Экспедиция {index:02}", username=f"expedition_{index:02}")
+        self.go(self.direct)
+        chat_url = self.page.url
+        draft = self.page.locator("#messageInput")
+        draft.fill("Черновик вне каталога")
+        self.click("#profileMenuButton")
+        self.click("#communityDirectoryEntry")
+        dialog = self.page.locator("#communityDirectoryDialog")
+        self.expect(dialog).to_be_visible()
+        dialog.get_by_role("searchbox").fill("ЭКСПЕДИЦИЯ")
+        dialog.get_by_role("combobox", name="Тип сообщества").select_option("group")
+        dialog.get_by_role("combobox", name="Сортировка").select_option("new")
+        dialog.get_by_role("button", name="Найти").click()
+        self.expect(dialog.locator(".directory-entry")).to_have_count(20)
+        self.click('#communityDirectoryDialog [data-directory-page]:has-text("Далее")')
+        self.expect(dialog.locator(".directory-entry")).to_have_count(1)
+        self.expect(dialog.locator(".directory-entry")).to_contain_text("Экспедиция 00")
+        self.expect(self.page).to_have_url(chat_url)
+        self.page.keyboard.press("Escape")
+        self.hidden("#communityDirectoryDialog")
+        self.expect(draft).to_have_value("Черновик вне каталога")
+        self.expect(self.page.locator("#profileMenuButton")).to_be_focused()
+        self.click("#profileMenuButton")
+        self.click("#communityDirectoryEntry")
+        self.click('#communityDirectoryDialog [data-directory-page]:has-text("Далее")')
+        self.expect(dialog.locator(".directory-entry")).to_have_count(1)
+        dialog.get_by_role("button", name="Вступить").click()
+        target = Chat.objects.get(username="expedition_00")
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:chat", args=[target.pk]))
+        self.hidden("#communityDirectoryDialog")
+        self.assertTrue(ChatParticipant.objects.filter(chat=target, user=self.owner).exists())
 
     def test_management_is_independent_of_profile_failure_and_retries(self):
         self.go(self.group)

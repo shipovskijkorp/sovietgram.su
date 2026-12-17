@@ -1,0 +1,19 @@
+<dialog id="communityDirectoryDialog" class="workspace-directory-dialog community-directory-dialog" aria-labelledby="communityDirectoryTitle">
+  <section class="community-directory-panel">
+    <header class="contacts-topbar contacts-topbar--compact community-directory-topbar">
+      <button class="contacts-icon" type="button" id="communityDirectoryClose" aria-label="Закрыть каталог" autofocus>
+        <span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span>
+      </button>
+      <h1 id="communityDirectoryTitle">Каталог сообществ</h1>
+    </header>
+    {% include 'messenger/_community_directory_filters.html' with kind='all' sort='popular' %}
+    <div class="community-directory-scroll" id="communityDirectoryScroll">
+      <p class="directory-status" id="communityDirectoryLoading" role="status" hidden>Загрузка…</p>
+      <div id="communityDirectoryResults" aria-live="polite"></div>
+      <div id="communityDirectoryError" class="directory-status" hidden>
+        <p role="status">Не удалось загрузить каталог.</p>
+        <button type="button" class="directory-action" id="communityDirectoryRetry">Повторить</button>
+      </div>
+    </div>
+  </section>
+</dialog>
