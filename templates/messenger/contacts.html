@@ -13,30 +13,7 @@
 {% block content %}
 <main class="contacts-shell">
   <section class="contacts-card contacts-card--telegram contacts-directory" aria-labelledby="contactsTitle">
-    <header class="contacts-topbar contacts-topbar--compact">
-      <a class="contacts-icon" href="{% url 'messenger:home' %}" aria-label="Назад"><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></a>
-      <h1 id="contactsTitle">Контакты</h1>
-      <a class="contacts-add" id="contactsAdd" href="{% url 'messenger:contacts' %}?focus=search">
-        <span class="tg-native-icon tg-native-icon--add-account" aria-hidden="true"></span><span>Добавить контакт</span>
-      </a>
-    </header>
-
-    <form class="contacts-search" id="contactsSearch" role="search" method="get" action="{% url 'messenger:contacts' %}">
-      <button class="contacts-icon" type="submit" aria-label="Найти"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span></button>
-      <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Имя контакта или @username" aria-label="Имя контакта или имя пользователя" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
-      <a class="contacts-icon" id="contactsClear" href="{% url 'messenger:contacts' %}" aria-label="Очистить поиск"{% if not query %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></a>
-    </form>
-
-    {% if messages %}
-      <div class="contacts-notices" role="status">
-        {% for message in messages %}<div>{{ message }}</div>{% endfor %}
-      </div>
-    {% endif %}
-
-    <div id="contactsResults" aria-live="polite">
-      {% include 'messenger/_contacts_results.html' %}
-    </div>
-    <p class="people-empty contacts-error" id="contactsError" role="status" hidden>Не удалось загрузить результаты. Нажмите Enter, чтобы повторить поиск.</p>
+    {% include 'messenger/_contacts_content.html' %}
   </section>
 </main>
 {% include 'accounts/_profile_overlay.html' %}

@@ -1,0 +1,35 @@
+<header class="contacts-topbar contacts-topbar--compact">
+  {% if contacts_overlay %}
+    <button class="contacts-icon" id="contactsClose" type="button" aria-label="Закрыть контакты" autofocus><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></button>
+  {% else %}
+    <a class="contacts-icon" href="{% url 'messenger:home' %}" aria-label="Назад"><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></a>
+  {% endif %}
+  <h1 id="contactsTitle">Контакты</h1>
+  <a class="contacts-add" id="contactsAdd" href="{% url 'messenger:contacts' %}?focus=search">
+    <span class="tg-native-icon tg-native-icon--add-account" aria-hidden="true"></span><span>Добавить контакт</span>
+  </a>
+</header>
+
+<form class="contacts-search" id="contactsSearch" role="search" method="get" action="{% url 'messenger:contacts' %}">
+  <button class="contacts-icon" type="submit" aria-label="Найти"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span></button>
+  <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Имя контакта или @username" aria-label="Имя контакта или имя пользователя" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
+  <a class="contacts-icon" id="contactsClear" href="{% url 'messenger:contacts' %}" aria-label="Очистить поиск"{% if not query %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></a>
+</form>
+
+{% if not contacts_overlay and messages %}
+  <div class="contacts-notices" role="status">
+    {% for message in messages %}<div>{{ message }}</div>{% endfor %}
+  </div>
+{% endif %}
+<div class="contacts-notices" id="contactsNotice" role="status" hidden></div>
+
+<div class="contacts-directory__scroll" id="contactsScroll">
+  <p class="people-empty contacts-error" id="contactsLoading" role="status" hidden>Загрузка…</p>
+  <div id="contactsResults" aria-live="polite">
+    {% if not contacts_overlay %}{% include 'messenger/_contacts_results.html' %}{% endif %}
+  </div>
+  <div class="people-empty contacts-error" id="contactsError" hidden>
+    <p role="status">Не удалось загрузить список контактов.</p>
+    <button class="contacts-join" id="contactsRetry" type="button">Повторить</button>
+  </div>
+</div>

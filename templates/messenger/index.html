@@ -5,6 +5,7 @@
 {% block body_class %}app-body{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/messenger.css' %}?v={{ static_version }}">
+<link rel="stylesheet" href="{% static 'css/contacts.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/media.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/chat.css' %}?v={{ static_version }}">
 <link rel="stylesheet" href="{% static 'css/voice-messages.css' %}?v={{ static_version }}">
@@ -775,7 +776,7 @@
         </span>
         <strong>{% if show_archived %}Выберите чат из архива{% else %}Выберите чат{% endif %}</strong>
         <small>{% if show_archived %}Откройте переписку в списке слева.{% else %}Откройте переписку или найдите человека через поиск.{% endif %}</small>
-        {% if not show_archived %}<a href="{% url 'messenger:contacts' %}?focus=search">Начать переписку</a>{% endif %}
+        {% if not show_archived %}<a href="{% url 'messenger:contacts' %}?focus=search" data-contacts-open>Начать переписку</a>{% endif %}
       </div>
     </main>
   {% endif %}
@@ -1130,7 +1131,7 @@
 <template id="videoNotePlayerTemplate">{% include 'messenger/_video_note_player.html' with note=None %}</template>
 
 <div class="profile-drawer-backdrop" id="profileMenuBackdrop" aria-hidden="true"></div>
-<aside class="profile-drawer profile-drawer--telegram" id="profileMenu" aria-hidden="true">
+<aside class="profile-drawer profile-drawer--telegram" id="profileMenu" aria-hidden="true" inert tabindex="-1">
   <button class="profile-account-header" id="profileAccountToggle" type="button" aria-expanded="false" aria-controls="profileAccountList">
     <span class="profile-account-header__avatar">
       {% if request.user.avatar %}
@@ -1187,7 +1188,7 @@
   </div>
 
   <nav class="profile-drawer__nav profile-drawer__nav--telegram" aria-label="Главное меню">
-    <a href="{% url 'messenger:contacts' %}" id="contactsDrawerEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/></svg><strong>Контакты</strong></a>
+    <a href="{% url 'messenger:contacts' %}" id="contactsDrawerEntry" data-contacts-open aria-haspopup="dialog"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/></svg><strong>Контакты</strong></a>
     <a href="{% url 'messenger:community_directory' %}" id="communityDirectoryEntry"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><strong>Каталог сообществ</strong></a>
     <a id="archiveDrawerEntry" href="{% url 'messenger:home' %}?archived=1"{% if archived_count and not request.user.archive_in_main_menu %} hidden{% endif %}><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg><strong>Архив</strong><b id="archiveDrawerBadge"{% if not archived_unread_count %} hidden{% endif %}>{{ archived_unread_count }}</b></a>
     <a href="{% url 'messenger:my_join_requests' %}"><svg class="drawer-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3"/><path d="M3 20v-2a7 7 0 0 1 11-5.7M15 16l2.5 2.5L22 14"/></svg><strong>Мои заявки</strong></a>
@@ -1321,6 +1322,7 @@
 </div>
 
 {% include 'accounts/_profile_overlay.html' %}
+{% include 'messenger/_contacts_dialog.html' %}
 {% include 'accounts/_settings_overlay.html' %}
 
 <div class="sidebar-chat-context chat-menu chat-menu--telegram" id="sidebarChatContext" hidden>
@@ -1358,6 +1360,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{% static 'js/contacts.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/send-retry.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/durable-outbox.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/message-format.js' %}?v={{ static_version }}"></script>

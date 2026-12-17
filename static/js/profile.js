@@ -11,14 +11,20 @@ function setAccountList(open) {
   profileAccountToggle.setAttribute("aria-expanded", String(open));
 }
 
-function setProfileMenu(open) {
+function setProfileMenu(open, restoreFocus = false) {
   if (!profileMenu || !profileMenuBackdrop || !profileMenuButton) return;
   if (open) setAccountList(false);
+  if (!open && profileMenu.contains(document.activeElement)) {
+    if (restoreFocus) profileMenuButton.focus({ preventScroll: true });
+    else document.activeElement.blur();
+  }
+  profileMenu.inert = !open;
   profileMenu.classList.toggle("is-open", open);
   profileMenuBackdrop.classList.toggle("is-open", open);
   profileMenu.setAttribute("aria-hidden", String(!open));
   profileMenuBackdrop.setAttribute("aria-hidden", String(!open));
   profileMenuButton.setAttribute("aria-expanded", String(open));
+  if (open) profileMenu.focus({ preventScroll: true });
 }
 
 if (profileAccountToggle && profileAccountList) {
@@ -29,11 +35,11 @@ if (profileAccountToggle && profileAccountList) {
 
 if (profileMenuButton && profileMenu && profileMenuBackdrop) {
   profileMenuButton.addEventListener("click", () => {
-    setProfileMenu(!profileMenu.classList.contains("is-open"));
+    setProfileMenu(!profileMenu.classList.contains("is-open"), true);
   });
-  profileMenuBackdrop.addEventListener("click", () => setProfileMenu(false));
+  profileMenuBackdrop.addEventListener("click", () => setProfileMenu(false, true));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setProfileMenu(false);
+    if (event.key === "Escape" && profileMenu.classList.contains("is-open")) setProfileMenu(false, true);
   });
 }
 
@@ -626,6 +632,8 @@ async function flushBioSave() {
   }
 }
 
+let contactsProfileClose = null;
+
 async function closeUserProfile() {
   if (!userProfileOverlay) return;
   if (userProfileEditForm && !userProfileEditForm.hidden) {
@@ -643,11 +651,14 @@ async function closeUserProfile() {
   stopProfileRefresh();
   userProfileOverlay.hidden = true;
   setUserProfileMode("view");
-  updateProfileHistory("");
+  const onClose = contactsProfileClose;
+  contactsProfileClose = null;
+  if (!onClose) updateProfileHistory("");
   openedProfile = null;
   if (profileAvatarPreviewUrl) URL.revokeObjectURL(profileAvatarPreviewUrl);
   profileAvatarPreviewUrl = "";
   document.body.classList.remove("has-profile-overlay");
+  onClose?.();
 }
 
 function renderProfilePersonalChannel(channel) {
@@ -1091,7 +1102,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener?.("focus", () => { void refreshSelfAvatar(); });
 
-async function openUserProfile(url) {
+async function openUserProfile(url, { signal, beforeShow, onClose } = {}) {
   if (!userProfileOverlay || !url) {
     window.location.assign(url);
     return;
@@ -1101,6 +1112,7 @@ async function openUserProfile(url) {
     const response = await fetch(url, {
       headers: { "X-Requested-With": "XMLHttpRequest" },
       credentials: "same-origin",
+      signal,
     });
     if (!response.ok) throw new Error("profile fetch failed");
     const profile = await response.json();
@@ -1110,13 +1122,19 @@ async function openUserProfile(url) {
       throw new Error("Аккаунт изменился. Обновите страницу.");
     }
     if (!profile.profile_url) profile.profile_url = url;
+    if (signal?.aborted || beforeShow?.() === false) return false;
+    contactsProfileClose = onClose || null;
     renderUserProfile(profile);
-    updateProfileHistory(profile.username || "");
+    if (!onClose) updateProfileHistory(profile.username || "");
+    else userProfileClose?.focus();
     startProfileRefresh();
+    return true;
   } catch (_error) {
+    if (signal?.aborted || onClose) return false;
     updateProfileHistory("");
     showProfileToast(_error?.message === "Аккаунт изменился. Обновите страницу."
       ? _error.message : "Не удалось открыть профиль.");
+    return false;
   }
 }
 
@@ -1135,7 +1153,9 @@ function handleProfileLink(event, link) {
 
 const contactsResults = document.getElementById("contactsResults");
 contactsResults?.addEventListener("click", (event) => {
-  handleProfileLink(event, event.target.closest("a[data-user-profile]"));
+  if (!contactsResults.closest("#contactsDialog")) {
+    handleProfileLink(event, event.target.closest("a[data-user-profile]"));
+  }
 });
 document.querySelectorAll("[data-user-profile]").forEach((link) => {
   if (!contactsResults?.contains(link)) {
@@ -1143,11 +1163,8 @@ document.querySelectorAll("[data-user-profile]").forEach((link) => {
   }
 });
 
-document.getElementById("contactsDrawerEntry")?.addEventListener("click", (event) => {
-  if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-    setProfileMenu(false);
-  }
-});
+window.SovietgramContactsProfile = { open: openUserProfile, close: closeUserProfile };
+
 
 userProfileClose?.addEventListener("click", () => {
   void closeUserProfile();

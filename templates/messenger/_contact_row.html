@@ -18,7 +18,7 @@
     </a>
   {% endif %}
   {% if not saved %}
-    <form method="post" action="{% url 'messenger:add_contact' person.username %}">
+    <form method="post" data-contact-add="{{ person.username }}" action="{% url 'messenger:add_contact' person.username %}">
       {% csrf_token %}
       <input type="hidden" name="account_id" value="{{ request.user.pk }}">
       <button class="contacts-icon" type="submit" aria-label="Добавить @{{ person.username }} в контакты" title="Добавить в контакты">

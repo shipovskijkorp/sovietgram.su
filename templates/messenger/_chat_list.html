@@ -51,7 +51,7 @@
             <span class="chat-empty__icon">{% if show_archived %}<span class="tg-native-icon tg-native-icon--archive" aria-hidden="true"></span>{% else %}✉{% endif %}</span>
             <strong>{% if active_folder %}Папка пуста{% elif show_archived %}Архив пуст{% else %}Чатов пока нет{% endif %}</strong>
             <p>{% if active_folder %}Добавьте чаты вручную или измените правила папки.{% elif show_archived %}Здесь появятся чаты, которые вы отправите в архив.{% else %}Найдите человека или канал и выходите на связь.{% endif %}</p>
-            {% if active_folder %}<button type="button" class="chat-empty__action" data-manage-folders data-edit-folder="{{ active_folder.pk }}">Изменить папку</button>{% elif not show_archived %}<a class="chat-empty__action" href="{% url 'messenger:contacts' %}?focus=search">Открыть поиск</a>{% endif %}
+            {% if active_folder %}<button type="button" class="chat-empty__action" data-manage-folders data-edit-folder="{{ active_folder.pk }}">Изменить папку</button>{% elif not show_archived %}<a class="chat-empty__action" href="{% url 'messenger:contacts' %}?focus=search" data-contacts-open>Открыть поиск</a>{% endif %}
           </div>
         {% endif %}
       {% endfor %}

@@ -260,6 +260,7 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  if (link.matches("[data-contacts-open], #contactsDialog a") && window.SovietgramContacts) return;
   if (isInternalSection(url.pathname)) pushNavigationLocation();
 }, true);
 
