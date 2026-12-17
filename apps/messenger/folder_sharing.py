@@ -66,7 +66,8 @@ def selected_ids(request):
 
 def safe_page(request, template, context, status=200):
     response = render(request, template, context, status=status)
-    response["Referrer-Policy"] = "no-referrer"
+    # Keep form POSTs same-origin for CSRF without leaking share URLs cross-origin.
+    response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex, nofollow"
     response["Cache-Control"] = "private, no-store"
     return response

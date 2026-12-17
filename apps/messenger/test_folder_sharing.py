@@ -63,7 +63,7 @@ class FolderSharingTests(TestCase):
         self.assertContains(preview,"Public channel")
         self.assertNotContains(preview,"Private community")
         self.assertIn("no-store",preview["Cache-Control"])
-        self.assertEqual(preview["Referrer-Policy"],"no-referrer")
+        self.assertEqual(preview["Referrer-Policy"],"same-origin")
         self.assertFalse(ChatParticipant.objects.filter(chat=self.group,user=self.peer).exists())
         self.assertEqual(self.import_folder(url,[self.private.pk]).status_code,409)
         self.assertEqual(self.import_folder(url,[self.group.pk],account_id=self.owner.pk).status_code,409)
