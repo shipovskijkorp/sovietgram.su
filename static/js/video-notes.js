@@ -593,10 +593,6 @@
       else if(["opening","ready"].includes(state))manualMode("Подключите камеру, затем нажмите «Записать».");
     },
   });
-  document.addEventListener("click",event=>{
-    if(!event.target.closest?.("[data-open-video-note]")||isOpen())return;
-    event.preventDefault();window.SovietgramAttachmentMenu?.close();openRecorder(false);
-  });
   start.addEventListener("click",()=>{holdMode=false;holdLocked=true;begin();});
   stop.addEventListener("click",()=>finish(false));
   close.addEventListener("click",stopOrCancel);
