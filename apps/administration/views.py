@@ -5,7 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Q, Value, When
 from django.http import Http404, HttpResponseBadRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -189,7 +189,7 @@ def user_action(request, pk):
 def communities(request):
     q = query_text(request)
     status = request.GET.get("status", "")
-    rows = Chat.objects.filter(type__in=COLLECTIVES).annotate(member_count=Count("memberships")).order_by("-pk")
+    rows = Chat.objects.filter(type__in=COLLECTIVES).annotate(member_count=Count("memberships", filter=Q(memberships__is_hidden=False))).order_by("-pk")
     if q:
         condition = Q(title__icontains=q) | Q(username__icontains=q.lstrip("@"))
         if q.isascii() and q.isdigit() and len(q) < 19:
@@ -207,9 +207,39 @@ def communities(request):
 def community_detail(request, pk):
     valid_id(pk)
     target = get_object_or_404(Chat, pk=pk, type__in=COLLECTIVES)
-    return panel(request, "community", target=target, member_count=target.memberships.count(),
-        owners=target.memberships.filter(role="owner").select_related("user")[:10],
+    members = target.memberships.filter(is_hidden=False)
+    return panel(request, "community", target=target, member_count=members.count(),
+        owners=members.filter(role=ChatParticipant.Role.OWNER).select_related("user")[:10],
         invite_count=target.invite_links.filter(revoked_at__isnull=True).count())
+
+
+@panel_permission("communities")
+@require_GET
+def community_members(request, pk):
+    valid_id(pk)
+    target = get_object_or_404(Chat.objects.only("type", "title"), pk=pk, type__in=COLLECTIVES)
+    q = query_text(request)
+    members = target.memberships.filter(is_hidden=False).select_related("user").only(
+        "role", "admin_title", "user__username", "user__first_name", "user__last_name",
+    )
+    if q:
+        members = members.filter(
+            Q(user__username__icontains=q.lstrip("@")) |
+            Q(user__first_name__icontains=q) |
+            Q(user__last_name__icontains=q)
+        )
+    members = members.order_by(
+        Case(
+            When(role=ChatParticipant.Role.OWNER, then=Value(0)),
+            When(role=ChatParticipant.Role.ADMIN, then=Value(1)),
+            default=Value(2),
+        ),
+        "user__username", "pk",
+    )
+    response = panel(request, "community_members", target=target, rows=page(request, members), q=q)
+    log(request.user, "view_community_members", "community", target.pk, target.title,
+        "Просмотр списка участников")
+    return response
 
 
 @panel_permission("communities")

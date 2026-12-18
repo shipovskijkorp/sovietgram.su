@@ -47,7 +47,7 @@ def community_moderation(request, chat_id):
         return error("Неизвестное действие.")
     with transaction.atomic():
         chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat_id, type__in=(Chat.Type.GROUP, Chat.Type.CHANNEL))
-        actor = get_object_or_404(ChatParticipant.objects.select_for_update(), chat=chat, user=request.user, is_hidden=False)
+        actor = profiles._membership(chat, request.user, lock=True, visible=True)
         target = ChatParticipant.objects.select_for_update().filter(chat=chat, user_id=user_id).first()
         if action == "admin_rights":
             if actor.role != ChatParticipant.Role.OWNER:

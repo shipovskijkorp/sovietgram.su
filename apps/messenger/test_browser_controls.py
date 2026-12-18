@@ -227,6 +227,44 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#profileQrDialog")
         self.expect(self.page).to_have_url(standalone)
 
+    def test_platform_admin_enters_private_channel_and_posts_as_self(self):
+        import pyotp
+        from apps.accounts.two_factor import encrypt_secret
+
+        admin = User.objects.create_user(
+            "platformstaff", "staff@example.net", "Password-1945!",
+            platform_role=User.PlatformRole.ADMIN,
+            two_factor_secret=encrypt_secret(pyotp.random_base32()),
+        )
+        self.client.force_login(admin)
+        self.context.add_cookies([{
+            "name": settings.SESSION_COOKIE_NAME,
+            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            "url": self.live_server_url,
+        }])
+        self.page.goto(self.live_server_url + reverse("administration:community_detail", args=[self.channel.pk]))
+        self.click("a[href='" + reverse("administration:community_members", args=[self.channel.pk]) + "']")
+        self.expect(self.page.get_by_role("heading", name="Участники")).to_be_visible()
+        self.expect(self.page.get_by_text("@owner", exact=True)).to_be_visible()
+        self.page.go_back(wait_until="domcontentloaded")
+        self.page.get_by_text("Открыть в режиме администратора", exact=True).click()
+        entry = self.page.locator("form[action$='/platform-access/enter/']")
+        entry.get_by_role("textbox", name="Причина").fill("Проверка канала")
+        entry.get_by_role("button", name="Открыть", exact=True).click()
+        self.visible("[data-platform-community]")
+        self.menu("[data-open-community-settings]")
+        self.visible("#communitySettings")
+        self.click("#communitySettingsClose")
+        self.click("#communityProfileClose")
+        self.hidden("#communityProfile")
+        self.page.locator("#messageInput").fill("Сообщение администратора")
+        self.page.locator("#messageInput").press("Enter")
+        self.expect(self.page.get_by_text("Сообщение администратора", exact=True)).to_be_visible()
+        self.assertTrue(Message.objects.filter(chat=self.channel, sender=admin, text="Сообщение администратора").exists())
+        self.assertFalse(ChatParticipant.objects.filter(chat=self.channel, user=admin).exists())
+        self.page.get_by_role("button", name="Выйти из режима").click()
+        self.expect(self.page.get_by_role("heading", name="Сообщества", exact=True)).to_be_visible()
+
     def test_admin_title_and_public_community_directory(self):
         self.group.title="Космическая группа"
         self.group.username="browser_cosmic"

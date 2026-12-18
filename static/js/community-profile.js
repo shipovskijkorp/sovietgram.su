@@ -322,6 +322,8 @@
     editButton.hidden = !profile.can_edit_info;
     const manageButton = $("communityProfileSettingsOpen");
     if (manageButton) manageButton.hidden = !profile.can_manage;
+    muteButton.hidden = Boolean(profile.platform_inspection);
+    archiveButton.hidden = Boolean(profile.platform_inspection);
     muteLabel.textContent = profile.is_muted ? "Включить уведомления" : "Выключить уведомления";
     archiveLabel.textContent = profile.is_archived ? "Вернуть из архива" : "В архив";
     leaveButton.hidden = !profile.can_leave;

@@ -7,6 +7,8 @@ from django.utils import timezone
 
 from apps.accounts.privacy import privacy_allows
 
+from .platform_community import community_url, scope_active
+
 from .markdown import render_message_markdown
 from .todos import task_payload
 from .folder_rules import keep_in_archive_for_folder
@@ -136,7 +138,7 @@ def invited_membership_defaults(inviter, invitee, known_contact=None):
     return {} if known_contact else {"is_archived": True, "is_muted": True}
 
 
-def apply_archive_rules_on_new_message(chat, message):
+def apply_archive_rules_on_new_message(chat, message, *, preserve_sender_state=False):
     """Mirror Telegram archive behavior for a newly delivered message."""
     sender = message.sender
     had_previous_messages = chat.messages.filter(
@@ -151,7 +153,7 @@ def apply_archive_rules_on_new_message(chat, message):
         if membership.user_id == sender.pk:
             # Reopening or sending into a locally deleted chat makes it visible
             # again, but still does not pull the sender's own archived chat out.
-            if membership.is_hidden:
+            if membership.is_hidden and not preserve_sender_state:
                 ChatParticipant.objects.filter(pk=membership.pk).update(
                     is_hidden=False,
                 )
@@ -288,20 +290,22 @@ def shared_attachment_payload(attachment, chat):
         "name": attachment.original_name,
         "size": attachment.size,
         "url": attachment_url(attachment),
-        "thumbnail_url": reverse("messenger:thumbnail_attachment", args=[attachment.pk])
+        "thumbnail_url": community_url(reverse("messenger:thumbnail_attachment", args=[attachment.pk]), chat.pk)
             if attachment.kind in {MessageAttachment.Kind.IMAGE, MessageAttachment.Kind.STICKER} else "",
-        "download_url": "" if chat.protect_content else reverse(
-            "messenger:download_attachment", args=[attachment.pk]
+        "download_url": "" if chat.protect_content else community_url(
+            reverse("messenger:download_attachment", args=[attachment.pk]), chat.pk
         ),
         "created_at": timezone.localtime(attachment.created_at).strftime("%d.%m.%Y %H:%M"),
-        "message_url": f"{reverse('messenger:chat', args=[chat.pk])}?message={attachment.message_id}#message-{attachment.message_id}",
+        "message_url": community_url(
+            f"{reverse('messenger:chat', args=[chat.pk])}?message={attachment.message_id}#message-{attachment.message_id}", chat.pk
+        ),
     }
 
 
 def attachment_url(attachment):
-    if attachment.kind == MessageAttachment.Kind.FILE:
-        return reverse("messenger:download_attachment", args=[attachment.pk])
-    return reverse("messenger:view_attachment", args=[attachment.pk])
+    name = "download_attachment" if attachment.kind == MessageAttachment.Kind.FILE else "view_attachment"
+    url = reverse(f"messenger:{name}", args=[attachment.pk])
+    return community_url(url, attachment.message.chat_id) if scope_active() else url
 
 
 def serialize_special_content(message, current_user):

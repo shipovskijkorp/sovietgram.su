@@ -66,6 +66,8 @@ from apps.accounts.privacy import (
     privacy_rule_payload,
 )
 
+from .platform_community import community_url, owner_access, scope_active, scoped_chat, scoped_member
+
 from .forms import CommunityForm, EditMessageForm, MessageForm
 from .media_processing import THUMBNAIL_VERSION, compress_image_upload, cached_thumbnail
 from PIL import Image
@@ -291,6 +293,8 @@ def _special_restriction_text(special_type, special_data, fallback=""):
 
 
 def _chat_for_user(user, chat_id):
+    if (chat := scoped_chat(user, chat_id)) is not None:
+        return chat
     return get_object_or_404(
         Chat.objects.filter(
             participants=user,
@@ -304,6 +308,8 @@ def _chat_for_user(user, chat_id):
 
 
 def _membership(chat, user):
+    if (member := scoped_member(chat, user)) is not None:
+        return member
     viewer_memberships = getattr(chat, "_viewer_memberships", None)
     if viewer_memberships is not None:
         for membership in viewer_memberships:
@@ -414,7 +420,7 @@ _LINK_RE = re.compile(
 
 
 def _visible_message_queryset(chat, user):
-    membership = ChatParticipant.objects.get(chat=chat, user=user)
+    membership = scoped_member(chat, user) or ChatParticipant.objects.get(chat=chat, user=user)
     queryset = _base_message_queryset(chat).exclude(hidden_for_users__user=user).filter(
         Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
     )
@@ -430,7 +436,7 @@ def _visible_message_queryset(chat, user):
 
 
 def _visible_pins_queryset(chat, user):
-    membership = ChatParticipant.objects.get(chat=chat, user=user)
+    membership = scoped_member(chat, user) or ChatParticipant.objects.get(chat=chat, user=user)
     queryset = PinnedMessage.objects.filter(
         chat=chat,
         message__is_deleted=False,
@@ -570,7 +576,7 @@ def _hide_inaccessible_reply_previews(chat, user, messages):
     }
     if not reply_ids:
         return
-    membership = ChatParticipant.objects.get(chat=chat, user=user)
+    membership = scoped_member(chat, user) or ChatParticipant.objects.get(chat=chat, user=user)
     hidden_reply_ids = set(
         MessageHiddenForUser.objects.filter(
             user=user,
@@ -1127,6 +1133,7 @@ def _messenger_context(request, selected_chat=None, chat_messages=None, archived
     context.update(
         {
             "active_membership": membership,
+            "platform_inspection": owner_access(selected_chat, user),
             "can_post": can_post,
             "can_pin_messages": can_pin_messages(selected_chat, membership),
             "can_moderate_messages": has_admin_right(membership, "delete_messages"),
@@ -1221,7 +1228,8 @@ def chat_detail(request, chat_id):
     base = _visible_message_queryset(chat, request.user).filter(is_deleted=False)
     focus = base.filter(pk=focus_id).first() if focus_id else None
     read_cursor = max(membership.read_through_id, membership.last_read_message_id or 0)
-    first_unread_id = (
+    inspected = owner_access(chat, request.user)
+    first_unread_id = 0 if inspected else (
         base.filter(id__gt=read_cursor).exclude(sender=request.user)
         .order_by("id").values_list("id", flat=True).first() or 0
     )
@@ -2096,7 +2104,7 @@ def idempotent_send(view):
                     "ok": True,
                     "message": _serialized_message(message, request.user, chat),
                     "target_chat_id": chat.pk,
-                    "target_url": reverse("messenger:chat", args=[chat.pk]),
+                    "target_url": community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk),
                     "replayed": True,
                 })
             response = view(request, *args, **kwargs)
@@ -2129,7 +2137,7 @@ def send_message(request, chat_id):
         for errors in form.errors.values():
             for error in errors:
                 messages.error(request, error)
-        return redirect("messenger:chat", chat_id=chat.pk)
+        return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
 
     sticker_id = form.cleaned_data.get("sticker_id")
     sticker = None
@@ -2147,13 +2155,13 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
         if not privacy_allows(recipient, request.user, "messages"):
             error = "Пользователь ограничил входящие личные сообщения."
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
 
         attachment_mode = form.cleaned_data.get("attachment_mode") or MessageForm.MODE_MEDIA
         if (
@@ -2165,7 +2173,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
 
     restriction = _posting_restriction(
         chat,
@@ -2181,7 +2189,7 @@ def send_message(request, chat_id):
                 response["Retry-After"] = str(retry_after)
             return response
         messages.error(request, error)
-        return redirect("messenger:chat", chat_id=chat.pk)
+        return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
 
     reply_to = None
     reply_id = form.cleaned_data.get("reply_to")
@@ -2195,7 +2203,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse(payload, status=400)
             messages.error(request, "Сообщение для ответа больше недоступно.")
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
 
     attachment_mode = form.cleaned_data.get("attachment_mode") or MessageForm.MODE_MEDIA
     send_as_file = attachment_mode == MessageForm.MODE_FILE
@@ -2207,7 +2215,9 @@ def send_message(request, chat_id):
         # Allocate IDs under the chat row lock so a later ID cannot become
         # visible to polling before an earlier send in the same chat commits.
         chat = Chat.objects.select_for_update().get(pk=chat.pk)
-        membership = ChatParticipant.objects.filter(chat=chat, user=request.user, is_hidden=False).first()
+        membership = scoped_member(chat, request.user) or ChatParticipant.objects.filter(
+            chat=chat, user=request.user, is_hidden=False,
+        ).first()
         if membership is None:
             raise Http404
         if send_as_video_note and not _posting_capabilities(chat, membership, request.user)["video_note"]:
@@ -2215,7 +2225,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
         restriction = _posting_restriction(chat, membership, text=form.cleaned_data["text"],
                                            attachment_kinds=_upload_kinds(form, sticker))
         if restriction:
@@ -2225,7 +2235,7 @@ def send_message(request, chat_id):
                     response["Retry-After"] = str(restriction[1])
                 return response
             messages.error(request, restriction[0])
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
         try:
             raw_quote = form.cleaned_data.get("reply_quote", "")
             if reply_id:
@@ -2241,7 +2251,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": str(error)}, status=400)
             messages.error(request, str(error))
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
         message = Message.objects.create(
             chat=chat,
             sender=request.user,
@@ -2300,12 +2310,13 @@ def send_message(request, chat_id):
                 ),
             )
         touch_chat(chat)
-        apply_archive_rules_on_new_message(chat, message)
-        if sticker or request.POST.get("preserve_draft") == "1":
+        inspecting = owner_access(chat, request.user)
+        apply_archive_rules_on_new_message(chat, message, preserve_sender_state=inspecting)
+        if not inspecting and (sticker or request.POST.get("preserve_draft") == "1"):
             # Queued text may arrive after the author has started a different
             # draft. Do not clear that draft on the server as a side effect.
             ChatParticipant.objects.filter(chat=chat, user=request.user).update(is_hidden=False)
-        else:
+        elif not inspecting:
             ChatParticipant.objects.filter(chat=chat, user=request.user).update(
                 is_hidden=False,
                 draft_text="",
@@ -2318,7 +2329,7 @@ def send_message(request, chat_id):
     message = _base_message_queryset(chat).get(pk=message.pk)
     if wants_json:
         return JsonResponse({"ok": True, "message": _serialized_message(message, request.user, chat)})
-    return redirect("messenger:chat", chat_id=chat.pk)
+    return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
 
 
 @login_required
@@ -2390,7 +2401,9 @@ def send_special_message(request, chat_id):
         # Allocate IDs under the chat row lock so a later ID cannot become
         # visible to polling before an earlier send in the same chat commits.
         chat = Chat.objects.select_for_update().get(pk=chat.pk)
-        membership = ChatParticipant.objects.filter(chat=chat, user=request.user, is_hidden=False).first()
+        membership = scoped_member(chat, request.user) or ChatParticipant.objects.filter(
+            chat=chat, user=request.user, is_hidden=False,
+        ).first()
         if membership is None:
             raise Http404
         restriction = _posting_restriction(chat, membership,
@@ -2429,18 +2442,20 @@ def send_special_message(request, chat_id):
             ),
         )
         touch_chat(chat)
-        apply_archive_rules_on_new_message(chat, message)
-        ChatParticipant.objects.filter(
-            chat=chat,
-            user=request.user,
-        ).update(
-            is_hidden=False,
-            draft_text="",
-            draft_updated_at=None,
-            draft_reply_id=None,
-            draft_quote="",
-            last_typing_at=None,
-        )
+        inspecting = owner_access(chat, request.user)
+        apply_archive_rules_on_new_message(chat, message, preserve_sender_state=inspecting)
+        if not inspecting:
+            ChatParticipant.objects.filter(
+                chat=chat,
+                user=request.user,
+            ).update(
+                is_hidden=False,
+                draft_text="",
+                draft_updated_at=None,
+                draft_reply_id=None,
+                draft_quote="",
+                last_typing_at=None,
+            )
 
     message = _base_message_queryset(chat).get(pk=message.pk)
     return JsonResponse(
@@ -2461,7 +2476,8 @@ def send_special_message(request, chat_id):
 def special_message_action(request, chat_id, message_id):
     chat = _chat_for_user(request.user, chat_id)
     chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-    get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
+    if not owner_access(chat, request.user):
+        get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
     membership = _membership(chat, request.user)
     action = request.POST.get("action", "").strip()
 
@@ -2747,7 +2763,8 @@ def special_message_action(request, chat_id, message_id):
 def edit_message(request, chat_id, message_id):
     chat = _chat_for_user(request.user, chat_id)
     chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-    get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
+    if not owner_access(chat, request.user):
+        get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
     message = get_object_or_404(
         _visible_message_queryset(chat, request.user),
         pk=message_id,
@@ -2805,7 +2822,8 @@ def delete_message(request, chat_id, message_id):
         return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
     chat = _chat_for_user(request.user, chat_id)
     chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-    get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
+    if not owner_access(chat, request.user):
+        get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
     membership = _membership(chat, request.user)
     message = get_object_or_404(
         _visible_message_queryset(chat, request.user),
@@ -2813,6 +2831,8 @@ def delete_message(request, chat_id, message_id):
         is_deleted=False,
     )
     scope = request.POST.get("scope", "me").strip().lower()
+    if scope == "me" and owner_access(chat, request.user):
+        return JsonResponse({"ok": False, "error": "В режиме администратора доступно удаление только для всех."}, status=403)
     if scope not in {"me", "everyone"}:
         return JsonResponse({"ok": False, "error": "Некорректный режим удаления."}, status=400)
 
@@ -3058,7 +3078,8 @@ def forward_message(request, chat_id, message_id):
 def pin_message(request, chat_id, message_id):
     chat = _chat_for_user(request.user, chat_id)
     chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-    get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
+    if not owner_access(chat, request.user):
+        get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
     membership = _membership(chat, request.user)
     if not can_pin_messages(chat, membership):
         return JsonResponse({"ok": False, "error": "Закрепление сообщений запрещено."}, status=403)
@@ -3157,6 +3178,14 @@ def channel_post_views(request, chat_id):
             raise ValueError
     except (ValueError, TypeError, OverflowError):
         return JsonResponse({"ok": False, "error": "Некорректные идентификаторы публикаций."}, status=400)
+    if owner_access(chat, request.user):
+        visible_ids = _visible_message_queryset(chat, request.user).filter(
+            pk__in=ids, is_deleted=False,
+        ).order_by().values("pk")
+        totals = dict(ChannelPostView.objects.filter(post_id__in=visible_ids)
+                      .values("post_id").annotate(total=Count("id")).values_list("post_id", "total"))
+        return JsonResponse({"ok": True, "account_id": request.user.pk,
+                             "counts": {pk: totals.get(pk, 0) for pk in ids}})
     with transaction.atomic():
         # Match the chat/membership lock order used by community mutations.
         chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk, type=Chat.Type.CHANNEL)
@@ -3207,7 +3236,7 @@ def message_reaction(request, chat_id, message_id):
         # Serialize permission changes with reaction writes, using the same
         # lock order as community moderation (chat, membership, message).
         chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-        membership = ChatParticipant.objects.select_for_update().filter(
+        membership = scoped_member(chat, request.user) or ChatParticipant.objects.select_for_update().filter(
             chat=chat, user=request.user, is_hidden=False,
         ).first()
         if membership is None:
@@ -3368,7 +3397,7 @@ def history_target(request, chat_id):
     if request.GET.get("account_id") != str(request.user.pk):
         return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
     chat = _chat_for_user(request.user, chat_id)
-    if chat.type != Chat.Type.PRIVATE and is_banned(chat, request.user.pk):
+    if chat.type != Chat.Type.PRIVATE and not owner_access(chat, request.user) and is_banned(chat, request.user.pk):
         raise Http404
     mode = request.GET.get("mode", "")
     base = _visible_message_queryset(chat, request.user).filter(is_deleted=False)
@@ -3425,7 +3454,7 @@ def search_messages(request, chat_id):
     if request.GET.get("account_id", str(request.user.pk)) != str(request.user.pk):
         return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
     chat = _chat_for_user(request.user, chat_id)
-    if chat.type != Chat.Type.PRIVATE and is_banned(chat, request.user.pk):
+    if chat.type != Chat.Type.PRIVATE and not owner_access(chat, request.user) and is_banned(chat, request.user.pk):
         raise Http404
     query = request.GET.get("q", "").strip()[:120]
     sender = request.GET.get("sender", "").strip().lstrip("@")
@@ -3478,7 +3507,7 @@ def search_messages(request, chat_id):
                 "sender_name": message.sender.display_name,
                 "preview": message.preview[:220],
                 "time": timezone.localtime(message.created_at).strftime("%d.%m.%Y %H:%M"),
-                "url": f"{reverse('messenger:chat', args=[chat.pk])}?message={message.pk}#message-{message.pk}",
+                "url": community_url(f"{reverse('messenger:chat', args=[chat.pk])}?message={message.pk}#message-{message.pk}", chat.pk),
             }
             for message in results
         ],
@@ -3495,6 +3524,8 @@ def chat_action(request, chat_id):
     membership = _membership(chat, request.user)
     action = request.POST.get("action", "")
     wants_json = _wants_json(request)
+    if owner_access(chat, request.user) and action != "delete_chat":
+        return JsonResponse({"ok": False, "error": "Личные настройки недоступны в режиме администратора."}, status=403)
 
     def action_error(message, status=400):
         if wants_json:
@@ -4001,16 +4032,17 @@ def chat_gallery(request, chat_id):
 
 
 def _attachment_for_user(user, attachment_id):
-    attachment = get_object_or_404(
-        MessageAttachment.objects.select_related("message", "message__chat").filter(
-            Q(message__expires_at__isnull=True) | Q(message__expires_at__gt=timezone.now())
-        ),
-        pk=attachment_id,
-        message__chat__participants=user,
-        message__is_deleted=False,
+    queryset = MessageAttachment.objects.select_related("message", "message__chat").filter(
+        Q(message__expires_at__isnull=True) | Q(message__expires_at__gt=timezone.now()),
+        pk=attachment_id, message__is_deleted=False,
     )
+    if not scope_active():
+        queryset = queryset.filter(message__chat__participants=user)
+    attachment = get_object_or_404(queryset)
     chat = attachment.message.chat
-    membership = ChatParticipant.objects.get(chat=chat, user=user)
+    if scope_active() and not owner_access(chat, user):
+        raise Http404
+    membership = _membership(chat, user)
     if membership.is_hidden:
         raise Http404
     if (

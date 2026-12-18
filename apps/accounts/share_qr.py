@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET
 from apps.messenger.community_permissions import has_admin_right, is_banned
 from apps.messenger.models import Chat, ChatInviteLink, ChatParticipant
 from apps.messenger.ratelimit import rate_limit
+from apps.messenger.platform_community import scoped_chat, scoped_member
 
 
 def _card(request, *, title, path, note, as_json=False):
@@ -51,11 +52,12 @@ def profile_qr(request, username):
 @require_GET
 @rate_limit("share_qr")
 def invite_qr(request, chat_id, invite_id):
-    member = ChatParticipant.objects.select_related("chat").filter(
+    inspected = scoped_chat(request.user, chat_id)
+    member = scoped_member(inspected, request.user) if inspected else ChatParticipant.objects.select_related("chat").filter(
         chat_id=chat_id, user=request.user, is_hidden=False,
         chat__type__in=(Chat.Type.GROUP, Chat.Type.CHANNEL),
     ).first()
-    if not has_admin_right(member, "invite_users") or is_banned(member.chat, request.user.pk):
+    if not has_admin_right(member, "invite_users") or (not inspected and is_banned(member.chat, request.user.pk)):
         raise Http404
     invite = get_object_or_404(ChatInviteLink, pk=invite_id, chat_id=chat_id)
     if not invite.is_active:

@@ -567,6 +567,7 @@
 
   function messageLink(article) {
     const url = new URL(conversation.dataset.chatUrl, window.location.origin);
+    url.searchParams.delete("platform_mode");
     url.searchParams.set("message", article.dataset.messageId);
     url.hash = "message-" + article.dataset.messageId;
     return url.href;

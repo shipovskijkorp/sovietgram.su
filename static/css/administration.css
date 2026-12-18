@@ -32,3 +32,9 @@ body[data-theme="dark"] .platform-metrics section strong.ops-warning,body[data-t
 body[data-theme="dark"] .platform-metrics section strong.ops-error,body[data-theme="dark"] .ops-error {color:#ff898c}
 .ops-progress {display:block;width:100%;height:8px;margin-top:10px;accent-color:var(--red)}
 .platform-refresh {display:inline-flex;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;white-space:nowrap}
+
+.platform-community-admin-enter {margin-top:12px}
+.platform-table-wrap .platform-community-admin-enter {margin-top:0}
+.platform-community-admin-enter summary {color:var(--red,#b42318);cursor:pointer}
+.platform-community-admin-enter form {min-width:170px}
+.platform-community-admin-enter input {width:100%;box-sizing:border-box}

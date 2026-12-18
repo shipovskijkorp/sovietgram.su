@@ -60,7 +60,8 @@
   const draftReplyText = document.getElementById("mediaDraftReplyText"), draftRemoveReply = document.getElementById("mediaDraftRemoveReply");
   let draftReply = "", draftQuote = "", draftOriginalText = "";
   let store = null, revision = null, writeQueue = Promise.resolve(), saveTimer = null;
-  let storageProblem = "", conflict = false, volatile = false, corrupt = false, discarding = false;
+  const inspectorTab = Boolean(document.querySelector("[data-platform-community]"));
+  let storageProblem = "", conflict = false, volatile = inspectorTab, corrupt = false, discarding = false;
   let pendingWrites = 0, planWasPersisted = false;
 
   function notify(text) {
@@ -152,6 +153,10 @@
   }
   const initDraft=(async()=>{
     try{
+      if (inspectorTab) {
+        storageProblem = "Вложения сохраняются только до закрытия этой вкладки.";
+        return;
+      }
       store=await window.SovietgramMediaDrafts.create(accountId+":"+conversation.dataset.chatId);
       const record=await store.load();
       if(record){
@@ -181,7 +186,7 @@
     try{
       if(!await clearStored()){notify(storageProblem||"Не удалось удалить черновик.");return;}
       resetComposer();
-      volatile=false;
+      volatile=inspectorTab;
     }finally{discarding=false;updateDraftUI();}
   }
   draftResume?.addEventListener("click",resumeDraft);
@@ -689,7 +694,7 @@
         window.SovietgramChat?.clearReplyState?.();
       }
       resetComposer();
-      volatile=false;
+      volatile=inspectorTab;
       setProgress(false, 100);
       void window.SovietgramSidebar?.refresh?.();
       window.SovietgramChat?.focusComposer?.();

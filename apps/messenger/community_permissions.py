@@ -2,6 +2,7 @@
 from django.db.models import Q
 from django.utils import timezone
 
+from .platform_community import owner_access, scope_active
 from .models import Chat, ChatMemberModeration, ChatParticipant, MessageAttachment, MessageReaction
 
 # Video notes share the existing video permission, including older group configs.
@@ -119,8 +120,9 @@ def allowed_reaction_emojis(chat):
 def member_reaction_emojis(chat, membership):
     if membership is None or membership.is_hidden:
         return []
+    inspected = scope_active() and owner_access(chat, membership.user)
     if chat.type != Chat.Type.PRIVATE and (
-        is_banned(chat, membership.user_id) or "react" in member_denials(chat, membership)
+        (not inspected and is_banned(chat, membership.user_id)) or "react" in member_denials(chat, membership)
     ):
         return []
     return allowed_reaction_emojis(chat)

@@ -1,11 +1,12 @@
+{% load community_access %}
 <div class="video-note-player" data-video-note-player
      {% if note %}data-note-id="{{ note.pk }}" data-duration-ms="{{ note.duration_ms }}"
-     data-mark-played-url="{% url 'messenger:mark_voice_played' note.pk %}"
+     data-mark-played-url="{% community_link 'messenger:mark_voice_played' note.pk selected_chat.pk %}"
      data-listened="{% if message.sender_id == request.user.pk or note.pk in voice_listened_attachment_ids %}true{% else %}false{% endif %}"{% endif %}>
   <div class="video-note-player__ring">
     <video class="video-note-player__video" playsinline
            preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}"
-           {% if note %}src="{% url 'messenger:view_attachment' note.pk %}"{% endif %}></video>
+           {% if note %}src="{% community_link 'messenger:view_attachment' note.pk selected_chat.pk %}"{% endif %}></video>
     <button type="button" class="video-note-player__play" data-note-play aria-label="Воспроизвести видеокружок">
       <span class="video-note-player__glyph" aria-hidden="true">
         <svg class="video-note-player__play-icon" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>

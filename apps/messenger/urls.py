@@ -1,7 +1,7 @@
 from django.urls import path
 
 from apps.accounts import share_qr
-from . import community_directory, folder_sharing, gifs, sticker_discovery
+from . import platform_community, community_directory, folder_sharing, gifs, sticker_discovery
 
 from . import archive_controls, community_profiles, views, scheduled, notifications, folders, stickers, shared_stickers, link_previews, moderation, discussions
 
@@ -42,6 +42,8 @@ urlpatterns = [
     path("calls/", views.calls, name="calls"),
     path("chat/start/<str:username>/", views.start_chat, name="start_chat"),
     path("chat/<int:chat_id>/", views.chat_detail, name="chat"),
+    path("chat/<int:chat_id>/platform-access/enter/", platform_community.enter, name="community_admin_enter"),
+    path("chat/<int:chat_id>/platform-access/leave/", platform_community.leave, name="community_admin_leave"),
     path("chat/<int:chat_id>/export/", views.export_chat_history, name="export_chat_history"),
     path("chat/<int:chat_id>/profile/", community_profiles.community_profile, name="community_profile"),
     path("chat/<int:chat_id>/profile/settings/", community_profiles.community_settings, name="community_settings"),
@@ -85,4 +87,15 @@ urlpatterns = [
     path("attachment/<int:attachment_id>/thumbnail/", views.thumbnail_attachment, name="thumbnail_attachment"),
     path("attachment/<int:attachment_id>/played/", views.mark_voice_played, name="mark_voice_played"),
     path("attachment/<int:attachment_id>/download/", views.download_attachment, name="download_attachment"),
+]
+
+# Wrap only the explicitly scoped endpoints. All other requests continue to
+# use ordinary participation rules, including in an administrative login.
+urlpatterns = [
+    path(str(route.pattern), platform_community.scoped_view(route.callback, route.name),
+         route.default_args, name=route.name)
+    if str(route.pattern).startswith(("chat/<int:chat_id>/", "attachment/<int:attachment_id>/"))
+    and route.name not in {"community_admin_enter", "community_admin_leave"}
+    else route
+    for route in urlpatterns
 ]

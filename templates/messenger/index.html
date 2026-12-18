@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static community_access %}
 
 {% block title %}{% if selected_chat %}{{ selected_chat.display_name_ui }} — Sovietgram{% else %}Sovietgram{% endif %}{% endblock %}
 {% block body_class %}app-body{% endblock %}
@@ -121,7 +121,7 @@
   {% if selected_chat %}
     <main class="conversation conversation--chat{% if selected_chat.protect_content %} is-content-protected{% endif %}"
           data-chat-id="{{ selected_chat.pk }}"
-          data-chat-url="{% url 'messenger:chat' selected_chat.pk %}"
+          data-chat-url="{% community_link 'messenger:chat' selected_chat.pk selected_chat.pk %}"
           data-gallery-url="{% url 'messenger:chat_gallery' selected_chat.pk %}"
           data-chat-action-url="{% url 'messenger:chat_action' selected_chat.pk %}"
           data-special-send-url="{% url 'messenger:send_special_message' selected_chat.pk %}"
@@ -184,7 +184,8 @@
           <div class="chat-menu-control">
             <button class="icon-button conversation-header__profile" id="chatMenuButton" type="button" title="Меню чата" aria-label="Меню чата" aria-expanded="false" aria-controls="chatMenu">⋮</button>
             <div class="chat-menu chat-menu--telegram" id="chatMenu" hidden>
-              <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
+              {% if not platform_inspection %}
+              <form method="post" action="{% community_link 'messenger:chat_action' selected_chat.pk selected_chat.pk %}">
                 {% csrf_token %}
                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
                 <button type="submit" name="action" value="mark_read">
@@ -192,32 +193,37 @@
                   <span class="chat-menu__label">Отметить прочитанным</span>
                 </button>
               </form>
-              <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
+              <form method="post" action="{% community_link 'messenger:chat_action' selected_chat.pk selected_chat.pk %}">
                 {% csrf_token %}
                 <button type="submit" name="action" value="mark_unread">
                   <span class="chat-read-menu-icon" aria-hidden="true"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6"/></svg></span>
                   <span class="chat-menu__label">Отметить непрочитанным</span>
                 </button>
               </form>
+              {% endif %}
               <button type="button" data-open-pinned-search><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><span class="chat-menu__label">Закреплённые сообщения</span></button>
+              {% if not platform_inspection %}
               <button type="button" data-open-scheduled>
                 <span class="chat-read-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-8 2v4l3 1"/></svg></span>
                 <span class="chat-menu__label">Отложенные сообщения</span>
               </button>
               <button type="button" id="folderHeaderPin" data-chat-folder-pin="{{ selected_chat.pk }}"{% if not active_folder %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><span class="chat-menu__label">{% if selected_chat.pk in active_folder.pinned_chat_ids %}Открепить в папке{% else %}Закрепить в папке{% endif %}</span></button>
-              <form id="chatHeaderMainPin" method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}"{% if active_folder %} hidden{% endif %}>
+              <form id="chatHeaderMainPin" method="post" action="{% community_link 'messenger:chat_action' selected_chat.pk selected_chat.pk %}"{% if active_folder %} hidden{% endif %}>
                 {% csrf_token %}<input type="hidden" name="action" value="pin">
                 <input type="hidden" name="pinned" value="{{ active_membership.is_pinned|yesno:'0,1' }}">
                 <button type="submit"><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><span class="chat-menu__label">{% if active_membership.is_pinned %}Открепить чат{% else %}Закрепить чат{% endif %}</span></button>
               </form>
+              {% endif %}
               <button type="button" data-open-gallery="media"><span class="archive-menu-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/></svg></span><span class="chat-menu__label">Медиа и файлы</span></button>
+              {% if not platform_inspection %}
               <button type="button" data-chat-folders="{{ selected_chat.pk }}"><span class="archive-menu-svg"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3zM12 11v6m-3-3h6"/></svg></span><span class="chat-menu__label">Папки чата</span></button>
-              <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
+              <form method="post" action="{% community_link 'messenger:chat_action' selected_chat.pk selected_chat.pk %}">
                 {% csrf_token %}<input type="hidden" name="action" value="archive">
                 <input type="hidden" name="archived" value="{{ active_membership.is_archived|yesno:'0,1' }}">
                 <input type="hidden" id="chatHeaderArchiveReturn" data-membership-archived="{{ active_membership.is_archived|yesno:'true,false' }}" name="next" value="{% url 'messenger:home' %}{% if active_folder %}?folder={{ active_folder.pk }}{% elif active_membership.is_archived %}?archived=1{% endif %}">
                 <button type="submit"><span class="tg-native-icon {% if active_membership.is_archived %}tg-native-icon--unarchive{% else %}tg-native-icon--archive{% endif %}" aria-hidden="true"></span><span class="chat-menu__label">{% if active_membership.is_archived %}Вернуть из архива{% else %}В архив{% endif %}</span></button>
               </form>
+              {% endif %}
               <div class="chat-menu__separator"></div>
               {% if selected_chat.type == 'private' and not selected_chat.is_saved_ui %}
                 <button type="button" data-chat-menu-mute aria-expanded="false" aria-controls="chatMuteOptions">
@@ -248,10 +254,12 @@
                 {% if selected_chat.type != 'private' and active_membership.role != 'member' %}
                 <button type="button" data-open-community-settings><span class="tg-native-icon tg-native-icon--settings" aria-hidden="true"></span><span class="chat-menu__label">Управление</span></button>
                 {% endif %}
-                <form method="post" action="{% url 'messenger:chat_action' selected_chat.pk %}">
+                {% if not platform_inspection %}
+                <form method="post" action="{% community_link 'messenger:chat_action' selected_chat.pk selected_chat.pk %}">
                   {% csrf_token %}<input type="hidden" name="action" value="mute">
                   <button type="submit"><span class="tg-native-icon tg-native-icon--mute" aria-hidden="true"></span><span class="chat-menu__label">{% if active_membership.notifications_muted %}Включить уведомления{% else %}Выключить уведомления{% endif %}</span></button>
                 </form>
+                {% endif %}
                 <button type="button" data-select-messages><span class="chat-menu__select-icon" aria-hidden="true">✓</span><span class="chat-menu__label">Выбрать сообщения</span></button>
               {% endif %}
               {% if not selected_chat.is_saved_ui %}
@@ -261,10 +269,12 @@
                 </a>
               {% endif %}
               <div class="chat-menu__separator"></div>
+              {% if not platform_inspection %}
               <button type="button" data-clear-chat-history>
                 <span class="tg-native-icon tg-native-icon--clear" aria-hidden="true"></span>
                 <span class="chat-menu__label">Очистить историю</span>
               </button>
+              {% endif %}
               {% if not selected_chat.is_saved_ui %}
                 <button class="chat-menu__danger" type="button" data-delete-chat>
                   <span class="tg-native-icon {% if selected_chat.type == 'private' %}tg-native-icon--clear{% else %}tg-native-icon--leave{% endif %}" aria-hidden="true"></span>
@@ -276,11 +286,21 @@
         </div>
       </header>
 
+      {% if platform_inspection %}
+      <section class="platform-community-banner" data-platform-community="{{ selected_chat.pk }}" aria-label="Режим администратора платформы">
+        <p><strong>Режим администратора платформы</strong><br>Вы действуете от своего имени. Доступ и действия записываются в журнал.</p>
+        <form method="post" action="{% url 'messenger:community_admin_leave' selected_chat.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="platform_mode" value="{{ request.GET.platform_mode }}">
+          <button type="submit">Выйти из режима</button>
+        </form>
+      </section>
+      {% endif %}
       <div class="message-selection-bar" id="messageSelectionBar" hidden>
         <button class="message-selection-bar__close" id="messageSelectionClose" type="button" aria-label="Отменить выбор"><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></button>
         <strong><span id="messageSelectionCount">0</span> выбрано</strong>
         <span class="message-selection-bar__actions">
-          <button id="messageSelectionForward" type="button"><span class="tg-native-icon tg-native-icon--forward" aria-hidden="true"></span>Переслать</button>
+          <button id="messageSelectionForward" type="button"{% if platform_inspection %} class="platform-disabled-control" hidden{% endif %}><span class="tg-native-icon tg-native-icon--forward" aria-hidden="true"></span>Переслать</button>
           <button id="messageSelectionDelete" class="is-danger" type="button"><span class="tg-native-icon tg-native-icon--clear" aria-hidden="true"></span>Удалить</button>
         </span>
       </div>
@@ -361,9 +381,9 @@
                data-history-older="{{ history_has_older|yesno:'true,false' }}"
                data-history-newer="{{ history_has_newer|yesno:'true,false' }}"
                data-unread-anchor="{{ unread_anchor_id }}"
-               data-draft-url="{{ draft_url }}"
-               data-scheduled-url="{{ scheduled_url }}"
-               data-typing-url="{{ typing_url }}"
+               data-draft-url="{% if not platform_inspection %}{{ draft_url }}{% endif %}"
+               data-scheduled-url="{% if not platform_inspection %}{{ scheduled_url }}{% endif %}"
+               data-typing-url="{% if not platform_inspection %}{{ typing_url }}{% endif %}"
                data-mention-url="{{ mention_url }}"
                data-markdown-preview-url="{{ markdown_preview_url }}"
                data-mention-profile-prefix="{{ mention_profile_prefix }}"
@@ -537,22 +557,22 @@
                       {% if attachment.kind == 'sticker' %}
                         <div class="message-sticker" data-sticker-attachment="{{ attachment.pk }}">
                           <button type="button" class="message-sticker__preview" data-open-sticker-preview title="Открыть стикер" aria-label="Открыть стикер"{% if selected_chat.protect_content %} disabled{% endif %}>
-                            <img src="{% url 'messenger:view_attachment' attachment.pk %}" alt="Стикер" loading="lazy">
+                            <img src="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" alt="Стикер" loading="lazy">
                           </button>
                         </div>
                       {% elif attachment.kind == 'image' %}
-                        <a class="message-media__item"{% if attachment.original_name|lower|slice:"-4:" == ".gif" %} data-gif-attachment="{{ attachment.pk }}" data-gif-name="{{ attachment.original_name }}"{% endif %}{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% url 'messenger:view_attachment' attachment.pk %}" target="_blank" rel="noopener" data-lightbox-image="{% url 'messenger:view_attachment' attachment.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% url 'messenger:download_attachment' attachment.pk %}{% endif %}">
-                          <img class="message-media__image" src="{% url 'messenger:view_attachment' attachment.pk %}" alt="{{ attachment.original_name }}" loading="lazy">
+                        <a class="message-media__item"{% if attachment.original_name|lower|slice:"-4:" == ".gif" %} data-gif-attachment="{{ attachment.pk }}" data-gif-name="{{ attachment.original_name }}"{% endif %}{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" target="_blank" rel="noopener" data-lightbox-image="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% community_link 'messenger:download_attachment' attachment.pk selected_chat.pk %}{% endif %}">
+                          <img class="message-media__image" src="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" alt="{{ attachment.original_name }}" loading="lazy">
                         </a>
                       {% elif attachment.kind == 'video' %}
-                        <div class="message-video-wrap"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}"{% endif %}>{% if attachment.is_spoiler %}<button type="button" class="media-spoiler-reveal">Показать медиа</button>{% endif %}<video class="message-media__video" controls preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}" src="{% url 'messenger:view_attachment' attachment.pk %}"></video><button type="button" class="message-video-expand" data-lightbox-video="{% url 'messenger:view_attachment' attachment.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% url 'messenger:download_attachment' attachment.pk %}{% endif %}" aria-label="Открыть видео" title="Открыть видео"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M10 21H3v-7M21 3l-7 7M3 21l7-7"/></svg></button></div>
+                        <div class="message-video-wrap"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}"{% endif %}>{% if attachment.is_spoiler %}<button type="button" class="media-spoiler-reveal">Показать медиа</button>{% endif %}<video class="message-media__video" controls preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}" src="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}"></video><button type="button" class="message-video-expand" data-lightbox-video="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% community_link 'messenger:download_attachment' attachment.pk selected_chat.pk %}{% endif %}" aria-label="Открыть видео" title="Открыть видео"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M10 21H3v-7M21 3l-7 7M3 21l7-7"/></svg></button></div>
                       {% elif attachment.kind == 'video_note' %}
                         {% include 'messenger/_video_note_player.html' with note=attachment %}
                       {% elif attachment.kind == 'voice' %}
                         <div class="voice-message"
                              data-voice-player
-                             data-src="{% url 'messenger:view_attachment' attachment.pk %}"
-                             data-mark-played-url="{% url 'messenger:mark_voice_played' attachment.pk %}"
+                             data-src="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}"
+                             data-mark-played-url="{% community_link 'messenger:mark_voice_played' attachment.pk selected_chat.pk %}"
                              data-duration-ms="{{ attachment.duration_ms }}"
                              data-waveform="{{ attachment.waveform|join:',' }}"
                              data-own="{% if message.sender_id == request.user.pk %}true{% else %}false{% endif %}"
@@ -569,16 +589,16 @@
                             </div>
                           </div>
                           <button class="voice-message__speed" type="button" data-voice-settings aria-label="Настройки воспроизведения">1×</button>
-                          <audio data-voice-audio preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}" src="{% url 'messenger:view_attachment' attachment.pk %}"></audio>
+                          <audio data-voice-audio preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}" src="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}"></audio>
                         </div>
                       {% elif attachment.kind == 'audio' %}
                         <div class="message-audio">
                           <span class="message-audio__icon">♪</span>
                           <span class="message-audio__copy"><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span>
-                          <audio controls preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}" src="{% url 'messenger:view_attachment' attachment.pk %}"></audio>
+                          <audio controls preload="{% if request.user.media_preload %}metadata{% else %}none{% endif %}" src="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}"></audio>
                         </div>
                       {% else %}
-                        <a class="message-file-card"{% if attachment.original_name|lower|slice:"-4:" == ".gif" %} data-gif-attachment="{{ attachment.pk }}" data-gif-name="{{ attachment.original_name }}"{% endif %} href="{% url 'messenger:download_attachment' attachment.pk %}">
+                        <a class="message-file-card"{% if attachment.original_name|lower|slice:"-4:" == ".gif" %} data-gif-attachment="{{ attachment.pk }}" data-gif-name="{{ attachment.original_name }}"{% endif %} href="{% community_link 'messenger:download_attachment' attachment.pk selected_chat.pk %}">
                           <span class="message-file-card__icon">↓</span>
                           <span class="message-file-card__text"><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span>
                         </a>
@@ -621,7 +641,7 @@
       </div>
 
       {% if can_post %}
-      <form class="composer" id="messageForm" data-max-file-mib="{{ upload_file_mib }}" data-max-total-mib="{{ upload_total_mib }}" method="post" action="{% url 'messenger:send_message' selected_chat.pk %}" enctype="multipart/form-data">
+      <form class="composer" id="messageForm" data-max-file-mib="{{ upload_file_mib }}" data-max-total-mib="{{ upload_total_mib }}" method="post" action="{% community_link 'messenger:send_message' selected_chat.pk selected_chat.pk %}" enctype="multipart/form-data">
         {% csrf_token %}
         <div class="composer-reply" id="composerReply"{% if not composer_draft_reply.id %} hidden{% endif %}>
           <span class="composer-reply__line"></span>
@@ -941,7 +961,7 @@
   <button type="button" data-message-action="save-sticker" hidden><svg class="message-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v10l-6 6H4zM14 20v-6h6M8 8h.01M15 8h.01M8 12c1.5 2 3 2 4 1"/></svg>Сохранить стикер</button>
   <button type="button" data-message-action="save-gif" hidden><span class="gif-menu-icon" aria-hidden="true">GIF</span>Сохранить GIF</button>
   <button type="button" data-message-action="edit"><span class="tg-native-icon tg-native-icon--edit" aria-hidden="true"></span>Изменить</button>
-  <button type="button" data-message-action="forward"><span class="tg-native-icon tg-native-icon--forward" aria-hidden="true"></span>Переслать</button>
+  <button type="button" data-message-action="forward"{% if platform_inspection %} class="platform-disabled-control" hidden{% endif %}><span class="tg-native-icon tg-native-icon--forward" aria-hidden="true"></span>Переслать</button>
   <button type="button" data-message-action="select"><span class="message-context-menu__select-icon" aria-hidden="true">✓</span>Выбрать</button>
   {% if can_pin_messages %}
   <button type="button" data-message-action="pin"><span class="tg-native-icon tg-native-icon--pin" aria-hidden="true"></span><b id="messagePinLabel">Закрепить</b></button>
@@ -1093,11 +1113,11 @@
       <div class="shared-media-grid">
         {% for attachment in shared_attachments %}
           {% if attachment.kind == 'image' %}
-            <a class="shared-media-item shared-media-item--image"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% url 'messenger:view_attachment' attachment.pk %}" target="_blank" rel="noopener" data-lightbox-image="{% url 'messenger:view_attachment' attachment.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% url 'messenger:download_attachment' attachment.pk %}{% endif %}"><img src="{% url 'messenger:thumbnail_attachment' attachment.pk %}" alt="{{ attachment.original_name }}" loading="lazy"></a>
+            <a class="shared-media-item shared-media-item--image"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" target="_blank" rel="noopener" data-lightbox-image="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% community_link 'messenger:download_attachment' attachment.pk selected_chat.pk %}{% endif %}"><img src="{% community_link 'messenger:thumbnail_attachment' attachment.pk selected_chat.pk %}" alt="{{ attachment.original_name }}" loading="lazy"></a>
           {% elif attachment.kind == 'video' or attachment.kind == 'video_note' %}
-            <a class="shared-media-item shared-media-item--video"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% url 'messenger:view_attachment' attachment.pk %}" target="_blank" rel="noopener" data-lightbox-video="{% url 'messenger:view_attachment' attachment.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% url 'messenger:download_attachment' attachment.pk %}{% endif %}"><span>▶</span><small>{{ attachment.original_name }}</small></a>
+            <a class="shared-media-item shared-media-item--video"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" target="_blank" rel="noopener" data-lightbox-video="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% community_link 'messenger:download_attachment' attachment.pk selected_chat.pk %}{% endif %}"><span>▶</span><small>{{ attachment.original_name }}</small></a>
           {% else %}
-            <a class="shared-file-item" href="{% if selected_chat.protect_content and attachment.kind == 'file' %}{% url 'messenger:chat' selected_chat.pk %}?message={{ attachment.message_id }}#message-{{ attachment.message_id }}{% else %}{{ attachment.ui_url }}{% endif %}"><span>↓</span><span><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span></a>
+            <a class="shared-file-item" href="{% if selected_chat.protect_content and attachment.kind == 'file' %}{% community_link 'messenger:chat' selected_chat.pk selected_chat.pk attachment.message_id %}{% else %}{{ attachment.ui_url }}{% endif %}"><span>↓</span><span><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span></a>
           {% endif %}
         {% endfor %}
       </div>
@@ -1347,6 +1367,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+{% if platform_inspection %}<script src="{% static 'js/platform-community.js' %}?v={{ static_version }}"></script>{% endif %}
 <script src="{% static 'js/contacts.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/report-dialog.js' %}?v={{ static_version }}"></script>
 <script src="{% static 'js/community-directory.js' %}?v={{ static_version }}"></script>

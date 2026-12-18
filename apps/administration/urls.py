@@ -10,6 +10,7 @@ urlpatterns = [
     path("users/<int:pk>/action/", views.user_action, name="user_action"),
     path("communities/", views.communities, name="communities"),
     path("communities/<int:pk>/", views.community_detail, name="community_detail"),
+    path("communities/<int:pk>/members/", views.community_members, name="community_members"),
     path("communities/<int:pk>/action/", views.community_action, name="community_action"),
     path("reports/", views.reports, name="reports"),
     path("reports/<int:pk>/", views.report_detail, name="report_detail"),

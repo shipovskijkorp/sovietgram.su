@@ -1222,6 +1222,7 @@ window.addEventListener("pagehide", () => {
 });
 window.addEventListener("online", () => { if (draftDirty) void saveDraft(); });
 
+const platformInspection = Boolean(document.querySelector("[data-platform-community]"));
 const pendingTextList = document.getElementById("pendingTextMessages");
 const queueScope = "sovietgram.outbox.v1." + (messageStage?.dataset.accountId || "") + "." + (conversation?.dataset.chatId || "");
 let textOutbox = null;
@@ -1529,7 +1530,7 @@ function restoreAnchor(anchor) {
 }
 
 function storeScrollPosition() {
-  if (!historyInitialized || !messageStage) return;
+  if (platformInspection || !historyInitialized || !messageStage) return;
   const distance = messageStage.scrollHeight - messageStage.scrollTop - messageStage.clientHeight;
   const anchor = visibleAnchor();
   try {
@@ -1679,7 +1680,9 @@ async function initializeHistory() {
   const focus = Number(messageStage.dataset.focusMessage) || 0;
   const unread = Number(messageStage.dataset.unreadAnchor) || 0;
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(historyStorageKey) || "null"); } catch (_error) {}
+  if (!platformInspection) {
+    try { saved = JSON.parse(localStorage.getItem(historyStorageKey) || "null"); } catch (_error) {}
+  }
   if (focus) {
     const node = historyNodes().find(item => nodeId(item) === focus);
     if (node) {
@@ -1812,6 +1815,13 @@ if (messageStage) {
     };
     outboxReady = (async () => {
       try {
+        if (platformInspection) {
+          // Never share an outbox with an ordinary conversation or keep
+          // privileged messages queued after this tab is closed.
+          textOutbox = window.SovietgramSendRetry.createOutbox({...options, storage: null});
+          renderPendingText(textOutbox.snapshot(), textOutbox.saved);
+          return;
+        }
         durableOutbox = true;
         textOutbox = await window.SovietgramDurableOutbox.create(options);
       } catch (_) {

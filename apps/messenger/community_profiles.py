@@ -19,6 +19,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.accounts.privacy import is_blocked_between, privacy_allows
 
+from .platform_community import community_url, owner_access, scoped_chat, scoped_member
+
 from .forms import IMAGE_FORMATS, MEDIA_CONTENT_TYPES, _validate_inline_image
 from .models import (
     Chat,
@@ -139,6 +141,8 @@ def _ensure_collective_owner(chat):
 
 
 def _collective_chat_for_user(user, chat_id):
+    if (chat := scoped_chat(user, chat_id)) is not None:
+        return chat
     chat = get_object_or_404(
         Chat.objects.filter(
             pk=chat_id,
@@ -150,8 +154,13 @@ def _collective_chat_for_user(user, chat_id):
     return chat
 
 
-def _membership(chat, user):
-    return get_object_or_404(ChatParticipant, chat=chat, user=user)
+def _membership(chat, user, *, lock=False, visible=False):
+    if (member := scoped_member(chat, user)) is not None:
+        return member
+    queryset = ChatParticipant.objects.select_for_update() if lock else ChatParticipant.objects.all()
+    if visible:
+        queryset = queryset.filter(is_hidden=False)
+    return get_object_or_404(queryset, chat=chat, user=user)
 
 
 def _presence_text(user, viewer=None):
@@ -310,7 +319,8 @@ def _profile_payload(request, chat):
         "members_visible": members_visible,
         "members": member_items,
         "viewer_role": actor.role,
-        "viewer_role_label": actor.get_role_display(),
+        "viewer_role_label": "Администратор платформы" if owner_access(chat, request.user) else actor.get_role_display(),
+        "platform_inspection": owner_access(chat, request.user),
         "can_manage": can_manage,
         "can_edit_info": has_admin_right(actor, "change_info"),
         "can_add_members": _can_add_members(chat, actor),
@@ -343,7 +353,8 @@ def _invite_payload(invite):
         "name": invite.name or "Ссылка-приглашение",
         "token": invite.token,
         "url": reverse("messenger:join_invite", args=[invite.token]),
-        "qr_url": reverse("messenger:invite_qr", args=[invite.chat_id, invite.pk]) if invite.is_active else "",
+        "qr_url": community_url(reverse("messenger:invite_qr", args=[invite.chat_id, invite.pk]), invite.chat_id)
+        if invite.is_active else "",
         "creator": invite.creator.display_name if invite.creator else "",
         "created_at": timezone.localtime(invite.created_at).strftime("%d.%m.%Y %H:%M"),
         "expires_at": timezone.localtime(invite.expires_at).strftime("%d.%m.%Y %H:%M") if invite.expires_at else "",
@@ -486,14 +497,15 @@ def community_statistics(request, chat_id):
     account_id = request.GET.get("account_id")
     if account_id is not None and account_id != str(request.user.pk):
         return _json_error("Аккаунт изменился.", status=409)
-    actor = get_object_or_404(
+    inspected = scoped_chat(request.user, chat_id)
+    actor = scoped_member(inspected, request.user) if inspected else get_object_or_404(
         ChatParticipant.objects.select_related("chat"),
         chat_id=chat_id, user=request.user, is_hidden=False,
         chat__type__in=(Chat.Type.GROUP, Chat.Type.CHANNEL),
     )
     if not has_admin_right(actor, "manage_permissions"):
         return _json_error("Недостаточно прав для просмотра статистики.", status=403)
-    if is_banned(actor.chat, request.user.pk):
+    if not inspected and is_banned(actor.chat, request.user.pk):
         return _json_error("Сообщество недоступно.", status=403)
     try:
         days = int(request.GET.get("days", "7"))
@@ -607,7 +619,7 @@ def community_profile(request, chat_id):
 def community_profile_update(request, chat_id):
     chat = _collective_chat_for_user(request.user, chat_id)
     chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-    membership = get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
+    membership = _membership(chat, request.user, visible=True)
     if not has_admin_right(membership, "change_info"):
         return _json_error("Недостаточно прав для изменения информации.", status=403)
 
@@ -667,7 +679,7 @@ def community_settings(request, chat_id):
     chat = _collective_chat_for_user(request.user, chat_id)
     if request.method == "POST":
         chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
-    membership = get_object_or_404(ChatParticipant, chat=chat, user=request.user, is_hidden=False)
+    membership = _membership(chat, request.user, visible=True)
     if not _can_manage(membership):
         return _json_error("Управление доступно только администраторам.", status=403)
 
@@ -792,7 +804,7 @@ def community_settings(request, chat_id):
 def community_invite_action(request, chat_id):
     chat = _collective_chat_for_user(request.user, chat_id)
     chat = Chat.objects.select_for_update().get(pk=chat.pk)
-    membership = get_object_or_404(ChatParticipant.objects.select_for_update(), chat=chat, user=request.user)
+    membership = _membership(chat, request.user, lock=True)
     if not has_admin_right(membership, "invite_users"):
         return _json_error("Недостаточно прав для управления приглашениями.", status=403)
 
@@ -926,7 +938,7 @@ def community_join_request_action(request, chat_id):
         return _json_error("Некорректная заявка.")
     with transaction.atomic():
         chat = Chat.objects.select_for_update().get(pk=chat.pk)
-        actor = get_object_or_404(ChatParticipant.objects.select_for_update(), chat=chat, user=request.user, is_hidden=False)
+        actor = _membership(chat, request.user, lock=True, visible=True)
         if not has_admin_right(actor, "invite_users"):
             return _json_error("Недостаточно прав для рассмотрения заявок.", status=403)
         row = get_object_or_404(ChatJoinRequest.objects.select_for_update(), pk=request_id, chat=chat)
@@ -1056,7 +1068,7 @@ def community_member_candidates(request, chat_id):
 def community_member_action(request, chat_id):
     chat = _collective_chat_for_user(request.user, chat_id)
     chat = Chat.objects.select_for_update().get(pk=chat.pk)
-    actor = get_object_or_404(ChatParticipant.objects.select_for_update(), chat=chat, user=request.user, is_hidden=False)
+    actor = _membership(chat, request.user, lock=True, visible=True)
     action = request.POST.get("action", "").strip()
     if request.POST.get("account_id", str(request.user.pk)) != str(request.user.pk):
         return _json_error("Аккаунт изменился. Обновите страницу.", status=409)
@@ -1157,7 +1169,14 @@ def community_member_action(request, chat_id):
             return _json_error("Этот пользователь уже владелец.", status=400)
 
         with transaction.atomic():
-            locked_actor = ChatParticipant.objects.select_for_update().get(pk=actor.pk)
+            if owner_access(chat, request.user):
+                locked_actor = ChatParticipant.objects.select_for_update().filter(
+                    chat=chat, role=ChatParticipant.Role.OWNER,
+                ).first()
+                if locked_actor is None:
+                    return _json_error("В сообществе нет текущего владельца.", status=409)
+            else:
+                locked_actor = ChatParticipant.objects.select_for_update().get(pk=actor.pk)
             locked_target = ChatParticipant.objects.select_for_update().get(pk=target.pk)
             if locked_actor.role != ChatParticipant.Role.OWNER:
                 return _json_error("Права владельца уже были переданы.", status=409)
@@ -1180,7 +1199,8 @@ def community_member_action(request, chat_id):
                 f"Права владельца переданы {target_user.display_name}.",
                 target_user=target_user,
             )
-        actor.role = ChatParticipant.Role.ADMIN
+        if not owner_access(chat, request.user):
+            actor.role = ChatParticipant.Role.ADMIN
         target.role = ChatParticipant.Role.OWNER
     elif action == "role":
         if actor.role != ChatParticipant.Role.OWNER:
@@ -1228,6 +1248,8 @@ def community_profile_action(request, chat_id):
     membership = _membership(chat, request.user)
     action = request.POST.get("action", "").strip()
 
+    if owner_access(chat, request.user) and action != "delete":
+        return _json_error("Личные настройки недоступны в режиме администратора.", status=403)
     if action == "mute":
         membership.is_muted = not membership.notifications_muted
         membership.muted_until = None

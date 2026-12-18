@@ -15,6 +15,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from .platform_community import community_url, owner_access, scoped_member
+
 from .community_permissions import has_admin_right, is_banned, member_denials, member_reaction_emojis
 from .forms import _validate_inline_image
 from .models import (Chat, ChatParticipant, ChannelComment, ChannelCommentAttachment,
@@ -46,8 +48,8 @@ def reaction_groups(comment_ids, user_id):
 
 def media_payload(comment, member):
     return [{"id": a.pk, "kind": a.kind, "name": a.original_name, "size": a.size,
-             "url": reverse("messenger:comment_media", args=[comment.post.chat_id, comment.post_id, a.pk])
-                    + "?account_id=" + str(member.user_id)} for a in comment.attachments.all()]
+             "url": community_url(reverse("messenger:comment_media", args=[comment.post.chat_id, comment.post_id, a.pk])
+                    + "?account_id=" + str(member.user_id), comment.post.chat_id)} for a in comment.attachments.all()]
 
 
 def prepare_uploads(request, text, reply_id):
@@ -132,8 +134,8 @@ def thread(request, chat_id, message_id, *, lock=False):
     chats = Chat.objects.select_for_update() if lock else Chat.objects.all()
     chat = get_object_or_404(chats, pk=chat_id, type=Chat.Type.CHANNEL)
     memberships = ChatParticipant.objects.select_for_update() if lock else ChatParticipant.objects.all()
-    member = get_object_or_404(memberships, chat=chat, user=request.user, is_hidden=False)
-    if not chat.comments_enabled or is_banned(chat, request.user.pk):
+    member = scoped_member(chat, request.user) or get_object_or_404(memberships, chat=chat, user=request.user, is_hidden=False)
+    if not chat.comments_enabled or (not owner_access(chat, request.user) and is_banned(chat, request.user.pk)):
         raise Http404
     query = Message.objects.select_for_update() if lock else Message.objects.all()
     query = query.filter(

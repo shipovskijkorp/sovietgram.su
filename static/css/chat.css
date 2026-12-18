@@ -1884,3 +1884,19 @@ body[data-theme="dark"] .chat-history-date input { color-scheme:dark; }
     border-radius: 16px 16px 0 0;
   }
 }
+
+.platform-community-banner {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .5rem .85rem;
+    color: var(--ink);
+    background: var(--panel-strong);
+    border-block-end: 2px solid var(--red);
+}
+.platform-community-banner p { margin: 0; font-size: .85rem; }
+.platform-community-banner button { white-space: nowrap; }
+
+.platform-disabled-control { display: none !important; }
