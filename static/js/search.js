@@ -448,7 +448,6 @@
       const allRead = document.getElementById("markAllChatsReadForm");
       if (allRead?.elements.folder_id) {
         allRead.elements.folder_id.value = id;
-        allRead.elements.next.value = url.pathname + url.search;
         const button = allRead.querySelector("button");
         const label = id ? "Прочитать папку" : "Прочитать все чаты, включая архив";
         button.setAttribute("aria-label", label);
@@ -550,17 +549,48 @@
     }, true);
   }
 
-  document.getElementById("markAllChatsReadForm")?.addEventListener("submit", event => {
-    if (chatTools?.dataset.archived === "true" && window.SovietgramArchive) {
+  const allRead = document.getElementById("markAllChatsReadForm");
+  let markAllPending = false;
+  allRead?.addEventListener("submit", async event => {
+    if (markAllPending) {
+      event.preventDefault();
+      return;
+    }
+    const archived = chatTools?.dataset.archived === "true";
+    if (archived && window.SovietgramArchive) {
       event.preventDefault();
       void window.SovietgramArchive.readAll();
       return;
     }
-    if (chatTools?.dataset.folderId) {
-      if (!window.confirm("Отметить все чаты этой папки прочитанными?")) event.preventDefault();
+    const prompt = archived ? "Отметить все чаты в архиве прочитанными?"
+      : chatTools?.dataset.folderId ? "Отметить все чаты этой папки прочитанными?"
+        : "Отметить все чаты, включая архив, прочитанными?";
+    if (!window.confirm(prompt)) {
+      event.preventDefault();
       return;
     }
-    if (!window.confirm("Отметить все чаты, включая архив, прочитанными?")) event.preventDefault();
+    if (!window.fetch) return;
+    event.preventDefault();
+    markAllPending = true;
+    const button = allRead.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(allRead.action, {
+        method: "POST",
+        body: new FormData(allRead),
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error();
+      toast(result.message);
+      await window.SovietgramSidebar?.refresh();
+    } catch (_error) {
+      toast("Не удалось отметить чаты прочитанными.");
+    } finally {
+      if (button) button.disabled = false;
+      markAllPending = false;
+    }
   });
 
   document.addEventListener("click", (event) => {

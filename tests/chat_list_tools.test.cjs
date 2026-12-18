@@ -42,6 +42,9 @@ test("sidebar refresh retains filters and context menu works on refreshed rows",
   assert.match(source, /chatList\.replaceChildren\(\.\.\.next\.childNodes\);[\s\S]{0,220}applyLocalChatFilter\(\);/);
   assert.match(source, /chatList\.addEventListener\("contextmenu"/);
   assert.match(source, /rowAction\.value = unread \? "mark_read" : "mark_unread"/);
-  assert.match(source, /window\.confirm\("Отметить все чаты/);
+  assert.match(source, /Отметить все чаты, включая архив, прочитанными/);
+  assert.match(source, /window\.confirm\(prompt\)/);
+  assert.match(source, /fetch\(allRead\.action/);
+  assert.doesNotMatch(source, /allRead\.elements\.next/);
   assert.match(read("static/js/read-ack.js"), /opened_marker: openedUnreadMarker/);
 });

@@ -84,6 +84,7 @@
   {% include 'accounts/_profile_qr_dialog.html' %}
   {% if request.user.is_authenticated %}
   {% include 'accounts/_emoji_status_dialog.html' %}
+  {% include 'accounts/_account_security_dialog.html' %}
   <dialog id="pwaInstallHelp" aria-labelledby="pwaInstallTitle" style="max-width:min(440px,calc(100vw - 32px));border:1px solid var(--line);border-radius:12px;background:var(--panel-strong);color:var(--ink);padding:22px">
     <h2 id="pwaInstallTitle" style="font-size:20px;margin:0 0 12px">Установка Sovietgram</h2>
     <p style="font-size:14px;line-height:1.5">На Android и ПК откройте меню браузера и выберите «Установить приложение» или «Добавить на главный экран», если этот пункт доступен.</p>
@@ -100,6 +101,7 @@
   <script src="{% static 'js/profile-qr.js' %}?v={{ static_version }}"></script>
   {% if request.user.is_authenticated %}<script src="{% static 'js/emoji-status.js' %}?v={{ static_version }}"></script>{% endif %}
   <script src="{% static 'js/message-status.js' %}?v={{ static_version }}"></script>
+  {% if request.user.is_authenticated %}<script src="{% static 'js/account-security-dialog.js' %}?v={{ static_version }}"></script>{% endif %}
   {% block extra_scripts %}{% endblock %}
   <script src="{% static 'js/mobile-ui.js' %}?v={{ static_version }}"></script>
   <script src="{% static 'js/desktop-ui.js' %}?v={{ static_version }}"></script>

@@ -201,7 +201,6 @@ class ChannelDiscussionTests(TestCase):
         from tempfile import TemporaryDirectory
         from django.core.files.uploadedfile import SimpleUploadedFile
         from django.test import override_settings
-        from apps.accounts.storage_views import storage_summary
         from .models import ChannelCommentAttachment
         from .test_gif_and_formatting import gif_bytes
 
@@ -218,7 +217,7 @@ class ChannelDiscussionTests(TestCase):
         self.assertEqual(send(gif_bytes(),"other.gif").status_code,409)
         self.assertEqual(ChannelCommentAttachment.objects.count(),1)
         attachment=ChannelCommentAttachment.objects.get()
-        self.assertEqual(storage_summary(self.member)["comment_media_bytes"],len(gif_bytes()))
+        self.assertEqual(attachment.size,len(gif_bytes()))
         data=self.get().json()["comments"][0]
         self.assertEqual(data["attachments"][0]["id"],attachment.pk)
         path=data["attachments"][0]["url"].split("?")[0]

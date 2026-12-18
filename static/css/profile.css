@@ -2484,3 +2484,40 @@ body:not([data-theme="dark"]) .tg-profile__view.is-foreign {
   }
   .profile-qr-dialog__body { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
 }
+
+.account-security-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 24px));
+  max-height: min(760px, calc(100dvh - 24px));
+  padding: 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-strong);
+  color: var(--ink);
+}
+
+.account-security-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+
+.account-security-dialog__close {
+  float: right;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  margin: -12px -12px 0 8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--panel-strong);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.account-security-dialog .auth-heading { margin-top: 0; }
+.account-security-dialog .auth-heading h1 { font-size: 22px; }
+.account-security-dialog .auth-form + .auth-form { margin-top: 12px; }
+.account-security-dialog .form-alert[hidden] { display: none; }

@@ -78,7 +78,7 @@ class RetiredAvatarHistoryTests(TestCase):
         self.assertEqual(payload["avatar_url"], "")
         self.assertEqual(outsider.get(self.alice.avatar_url).status_code, 404)
 
-    def test_cleanup_keeps_a_file_referenced_in_legacy_export(self):
+    def test_cleanup_keeps_a_file_referenced_by_avatar_history(self):
         previous_name = self.alice.avatar.name
         storage = self.alice.avatar.storage
         photo = AvatarHistory.objects.create(user=self.alice, image=previous_name)
@@ -105,6 +105,6 @@ class RetiredAvatarHistoryTests(TestCase):
         self.assertFalse(self.alice.avatar_history.filter(image=current).exists())
         self.assertTrue(self.alice.avatar_history.filter(pk=legacy.pk).exists())
         self.assertTrue(storage.exists(legacy.image.name))
-        for route in ("accounts:profile", "accounts:storage", "messenger:home"):
+        for route in ("accounts:profile", "messenger:home"):
             self.assertNotContains(self.client.get(reverse(route)), "История фотографий")
             self.assertNotContains(self.client.get(reverse(route)), "Управление фотографиями")

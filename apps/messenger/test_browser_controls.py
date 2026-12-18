@@ -1101,8 +1101,9 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         from PIL import Image
         from .models import StickerPack
 
-        self.go(query="?settings=main")
-        self.click('#telegramSettings [data-open-stickers]')
+        self.go()
+        self.click("#profileMenuButton")
+        self.click('#profileMenu [data-open-stickers]')
         self.visible("#stickerDialog")
         self.expect(self.page.locator("#stickerDialogTitle")).to_have_text("Мои наборы")
         self.click("#stickerCreatePack")
@@ -2210,8 +2211,11 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         import pyotp
 
         self.go(query="?settings=privacy")
-        self.click('a[href="' + reverse("accounts:two_factor") + '"]')
-        self.page.locator('input[name="password"]').fill("Password-1945!")
+        settings_url = self.page.url
+        self.page.evaluate("window.securityDialogTestDocument = true")
+        self.click('[data-account-security-open="factor"]')
+        self.visible("#accountSecurityDialog[open]")
+        self.page.locator('#accountSecurityDialog input[name="password"]').fill("Password-1945!")
         self.page.get_by_role("button",name="Настроить двухфакторную защиту").click()
         self.visible("#totpSetupSecret")
         secret = self.page.locator("#totpSetupSecret").input_value()
@@ -2221,8 +2225,12 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         codes = self.page.locator("#recoveryCodes").inner_text().split()
         self.assertEqual(len(codes),10)
         self.page.get_by_role("link",name="Я сохранил коды").click()
-        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:home"))
-        self.visible("#profileMenuButton")
+        self.hidden("#accountSecurityDialog")
+        self.expect(self.page).to_have_url(settings_url)
+        self.expect(self.page.locator("[data-account-security-factor-label]")).to_have_text("Включена")
+        self.visible('[data-settings-screen="privacy"]')
+        self.assertTrue(self.page.evaluate("window.securityDialogTestDocument"))
+        self.expect(self.page.locator("#recoveryCodes")).to_have_count(0)
         self.page.goto(self.live_server_url + reverse("accounts:two_factor"))
         self.expect(self.page.locator("#recoveryRemaining")).to_have_text("10")
         self.context.clear_cookies()
@@ -2238,6 +2246,46 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.visible("#profileMenuButton")
         self.page.goto(self.live_server_url + reverse("accounts:two_factor"))
         self.expect(self.page.locator("#recoveryRemaining")).to_have_text("9")
+        self.go(query="?settings=privacy")
+        url = self.page.url
+        self.click('[data-account-security-open="factor"]')
+        modal = self.page.locator("#accountSecurityDialog[open]")
+        modal.locator('input[name="password"]').fill("Password-1945!")
+        modal.locator('input[name="otp"]').fill(codes[1])
+        modal.get_by_role("button", name="Отключить защиту").click()
+        self.expect(modal.get_by_role("button", name="Настроить двухфакторную защиту")).to_be_visible()
+        self.page.keyboard.press("Escape")
+        self.hidden("#accountSecurityDialog")
+        self.expect(self.page.locator("[data-account-security-factor-label]")).to_have_text("Выключена")
+        self.expect(self.page).to_have_url(url)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_change_email_overlay_keeps_privacy_settings_open(self):
+        from django.core import mail
+
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.go(query="?settings=privacy")
+        url = self.page.url
+        self.page.evaluate("window.securityDialogTestDocument = true")
+        self.click('[data-account-security-open="email"]')
+        modal = self.page.locator("#accountSecurityDialog[open]")
+        self.expect(modal.get_by_role("heading", name="Подтвердить или изменить почту")).to_be_visible()
+        modal.locator('input[name="email"]').fill("replacement@example.net")
+        modal.locator('input[name="password"]').fill("Wrong-password")
+        modal.get_by_role("button", name="Отправить ссылку").click()
+        self.expect(modal.get_by_text("Неверный пароль.")).to_be_visible()
+        self.expect(modal.locator('input[name="password"]')).to_have_value("")
+        modal.locator('input[name="password"]').fill("Password-1945!")
+        modal.get_by_role("button", name="Отправить ссылку").click()
+        self.expect(modal.get_by_text("Ссылка отправлена.", exact=False)).to_be_visible()
+        self.assertEqual(mail.outbox[-1].to, ["replacement@example.net"])
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.email, "owner@example.net")
+        self.page.keyboard.press("Escape")
+        self.hidden("#accountSecurityDialog")
+        self.visible('[data-settings-screen="privacy"]')
+        self.expect(self.page).to_have_url(url)
+        self.assertTrue(self.page.evaluate("window.securityDialogTestDocument"))
 
     def test_notification_preferences_persist_after_reload(self):
         self.go(query="?settings=main")
@@ -2251,7 +2299,10 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click('label:has(' + mention + ')')
         self.click('label:has(' + badge + ')')
         self.expect(self.page.locator(mention)).not_to_be_checked()
-        self.expect(self.page.locator("#notificationPreferencesStatus")).to_contain_text("Настройки синхронизируются")
+        status = self.page.locator("#notificationPreferencesStatus")
+        self.expect(status).to_contain_text("Настройки синхронизируются")
+        self.expect(status).to_have_css("padding-left", "22px")
+        self.expect(status).to_have_css("padding-right", "22px")
         self.owner.refresh_from_db()
         self.assertFalse(self.owner.notification_preferences["mention"])
         self.assertFalse(self.owner.notification_preferences["badge"])
@@ -2262,36 +2313,44 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#settingsSectionBack")
         self.visible('[data-settings-screen="main"]')
 
-    def test_account_storage_preference_and_safe_cache_cleanup(self):
-        self.go(query="?settings=main")
-        self.click('#telegramSettings a[href="' + reverse("accounts:storage") + '"]')
-        self.visible(".storage-page")
-        self.page.locator("#id_media_preload").uncheck()
-        self.click(".storage-page button[type=submit]")
-        self.expect(self.page.locator("#id_media_preload")).not_to_be_checked()
-        self.owner.refresh_from_db()
-        self.assertFalse(self.owner.media_preload)
-        self.page.evaluate("""async () => {
-            const cache = await caches.open("sovietgram-public-shell-test");
-            await cache.put("/offline/", new Response("public"));
-            const unrelated = await caches.open("unrelated-test");
-            await unrelated.put("/unrelated", new Response("keep"));
-            localStorage.setItem("sovietgram.storage.test", "keep");
-        }""")
-        # Reload once so the inventory observes the seeded cache.
-        self.page.reload(wait_until="domcontentloaded")
-        self.visible("#storageClearCache")
-        # The service worker may remove old versioned public caches on
-        # activation; its current shell is also safe to delete.
-        self.expect(self.page.locator("#storageClearCache")).to_be_enabled()
-        self.click("#storageClearCache")
-        self.expect(self.page.locator("#storageCacheStatus")).to_contain_text("Публичный кэш очищен")
-        self.assertTrue(self.page.evaluate("""async () =>
-            (await caches.has("unrelated-test")) &&
-            localStorage.getItem("sovietgram.storage.test") === "keep"
-        """))
-        self.go(self.direct)
-        self.expect(self.page.locator("body")).to_have_attribute("data-media-preload", "false")
+    def test_data_settings_removed_and_folders_and_stickers_stay_in_drawer(self):
+        for viewport in ({"width": 1360, "height": 900}, {"width": 390, "height": 844}):
+            with self.subTest(viewport=viewport):
+                self.page.set_viewport_size(viewport)
+                self.go(query="?settings=main")
+                self.visible("#telegramSettings")
+                settings_links = self.page.locator("#telegramSettings .tg-settings-list .tg-settings-row__label")
+                self.expect(settings_links).to_have_text([
+                    "Конфиденциальность и безопасность", "Уведомления", "Настройки чатов",
+                ])
+                self.click("#telegramSettings .tg-settings-topbar [data-settings-close]")
+                self.hidden("#telegramSettings")
+                self.click("#profileMenuButton")
+                drawer = self.page.locator("#profileMenu")
+                self.expect(drawer.get_by_role("link", name="Папки чатов")).to_be_visible()
+                self.expect(drawer.get_by_role("link", name="Наборы стикеров")).to_be_visible()
+
+    def test_confirming_mark_all_read_does_not_reopen_dismissed_settings(self):
+        incoming = Message.objects.create(chat=self.direct, sender=self.peer, text="Unread")
+        row = self.page.locator(f"[data-chat-row][data-chat-id='{self.direct.pk}']")
+        self.go(query="?settings=privacy")
+        self.visible('[data-settings-screen="privacy"]')
+        self.click("#telegramSettings .tg-settings-topbar [data-settings-close]")
+        self.hidden("#telegramSettings")
+        current_url = self.page.url
+        self.assertNotIn("settings=", current_url)
+        self.expect(row).to_have_attribute("data-chat-unread", "true")
+        self.page.evaluate("window.markReadOriginalPage = true")
+        read_url = self.live_server_url + reverse("messenger:mark_all_chats_read")
+        with self.page.expect_response(lambda response: response.url == read_url and response.request.method == "POST") as posted:
+            self.click("#markAllChatsReadForm button")
+        self.assertEqual(posted.value.status, 200)
+        self.expect(row).to_have_attribute("data-chat-unread", "false")
+        self.expect(self.page).to_have_url(current_url)
+        self.hidden("#telegramSettings")
+        self.assertTrue(self.page.evaluate("window.markReadOriginalPage === true"))
+        member = ChatParticipant.objects.get(chat=self.direct, user=self.owner)
+        self.assertEqual(member.read_through_id, incoming.pk)
 
     def test_settings_sections_and_return_navigation(self):
         self.go(query="?settings=main")

@@ -13,6 +13,7 @@
     <a class="auth-brand" href="{% url 'accounts:login' %}">
       <span class="brand__mark">★</span><span>SOVIETGRAM</span>
     </a>
+    {% if email_settings %}<div data-account-security-content="email">{% endif %}
     <div class="auth-heading">
       <p class="eyebrow">Безопасность аккаунта</p>
       <h1>{{ heading }}</h1>
@@ -36,6 +37,7 @@
         <button type="submit" class="primary-button">{{ submit }}</button>
       </form>
     {% endif %}
+    {% if email_settings %}</div>{% endif %}
     <p class="auth-switch"><a href="{{ back_url }}">{{ back_label }}</a></p>
   </section>
 </main>

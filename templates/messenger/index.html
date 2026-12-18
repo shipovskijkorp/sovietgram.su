@@ -69,7 +69,6 @@
       </button>
       <form method="post" action="{% url 'messenger:mark_all_chats_read' %}" id="markAllChatsReadForm">
         {% csrf_token %}
-        <input type="hidden" name="next" value="{{ request.get_full_path }}">
         {% if show_archived %}<input type="hidden" name="scope" value="archive">{% else %}<input type="hidden" name="folder_id" value="{{ active_folder.pk|default:'' }}">{% endif %}
         <button type="submit" class="sidebar-mark-read" aria-label="{% if show_archived %}Прочитать весь архив{% elif active_folder %}Прочитать папку{% else %}Прочитать все чаты, включая архив{% endif %}" title="{% if show_archived %}Прочитать весь архив{% elif active_folder %}Прочитать папку{% else %}Прочитать все чаты, включая архив{% endif %}">
           <svg viewBox="0 0 18 14" aria-hidden="true"><path d="M1.9 7.2 5.2 10.5 12 3.7M8.1 8.9l1.6 1.6 6.8-6.8"/></svg>

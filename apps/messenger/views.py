@@ -1409,7 +1409,9 @@ def mark_all_chats_read(request):
     fallback = reverse("messenger:home") + (
         f"?folder={active_folder.pk}" if active_folder else "?archived=1" if archive_only else ""
     )
-    return redirect(_safe_next(request, fallback))
+    # Only derive the fallback from the chosen chat-list scope. A full
+    # page URL captured earlier can reopen a dismissed overlay.
+    return redirect(fallback)
 
 
 @login_required

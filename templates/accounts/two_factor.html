@@ -5,6 +5,7 @@
 <main class="auth-shell"><section class="auth-card auth-card--wide">
   <button class="auth-theme-toggle" type="button" data-auth-theme-toggle aria-label="Переключить тему"><span data-auth-theme-icon aria-hidden="true">☾</span></button>
   <a class="auth-brand" href="{% url 'messenger:home' %}"><span class="brand__mark">★</span><span>SOVIETGRAM</span></a>
+  <div data-account-security-content="factor" data-factor-enabled="{{ enabled|yesno:'true,false' }}">
   <div class="auth-heading"><p class="eyebrow">Безопасность аккаунта</p><h1>Двухфакторная аутентификация</h1>
     <p>Аккаунт @{{ request.user.username }}. {% if enabled %}Защита включена.{% else %}Защита выключена.{% endif %}</p></div>
   {% if error %}<div class="form-alert" role="alert">{{ error }}</div>{% endif %}
@@ -13,7 +14,7 @@
     <pre id="recoveryCodes" style="white-space:pre-wrap;line-height:1.6;font-size:14px;user-select:text">{% for code in codes %}{{ code }}
 {% endfor %}</pre>
     <p>Старые сеансы и прежние резервные коды больше не действуют.</p>
-    <a class="primary-button" href="{% if enrollment_completed %}{% url 'messenger:home' %}{% else %}{% url 'accounts:two_factor' %}{% endif %}">Я сохранил коды</a>
+    <a class="primary-button" data-account-security-done href="{% if enrollment_completed %}{% url 'messenger:home' %}{% else %}{% url 'accounts:two_factor' %}{% endif %}">Я сохранил коды</a>
   {% elif secret %}
     <h2>Подключите приложение-аутентификатор</h2><p>Отсканируйте QR-код приложением с поддержкой TOTP или введите ключ вручную.</p>
     <img src="data:image/png;base64,{{ qr }}" alt="QR-код для приложения-аутентификатора" width="220" height="220" style="display:block;max-width:100%;height:auto;margin:12px auto">
@@ -42,6 +43,7 @@
       <button class="primary-button" type="submit">Настроить двухфакторную защиту</button>
     </form>
   {% endif %}
+  </div>
   {% if not enrollment_completed %}<p class="auth-switch"><a href="{% url 'messenger:home' %}?settings=privacy">Назад к настройкам</a></p>{% endif %}
 </section></main>
 {% endblock %}

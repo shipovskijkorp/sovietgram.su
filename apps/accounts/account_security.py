@@ -230,12 +230,13 @@ def _consume(pending):
 
 
 def _page(request, *, title, heading, description, form=None, submit="", back=None,
-          back_label="Вернуться", status=200):
+          back_label="Вернуться", status=200, email_settings=False):
     if back is None:
         back = reverse("messenger:home") if request.user.is_authenticated else reverse("accounts:login")
     response = render(request, "accounts/account_security.html", {
         "title": title, "heading": heading, "description": description,
         "form": form, "submit": submit, "back_url": back, "back_label": back_label,
+        "email_settings": email_settings,
     }, status=status)
     # Preserve HTTPS CSRF fallback without leaking token URLs off-site.
     response["Referrer-Policy"] = "same-origin"
@@ -365,7 +366,8 @@ def email_change_request(request):
                     if proposal else "")
                  + "Введите пароль. Новый адрес начнёт действовать только после подтверждения.",
                  form=form, submit="Отправить ссылку",
-                 back=f"{reverse('messenger:home')}?settings=privacy", back_label="Назад к настройкам")
+                 back=f"{reverse('messenger:home')}?settings=privacy", back_label="Назад к настройкам",
+                 email_settings=True)
 
 
 @never_cache

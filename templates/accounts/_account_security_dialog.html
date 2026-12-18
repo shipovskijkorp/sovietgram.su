@@ -1,0 +1,8 @@
+<dialog id="accountSecurityDialog" class="account-security-dialog" aria-label="Безопасность аккаунта"
+        data-email-url="{% url 'accounts:email_change' %}" data-factor-url="{% url 'accounts:two_factor' %}">
+  <button type="button" class="account-security-dialog__close" aria-label="Закрыть" data-account-security-close>×</button>
+  <div class="account-security-dialog__content">
+    <p class="form-alert" data-account-security-status role="status" hidden></p>
+    <div data-account-security-body></div>
+  </div>
+</dialog>

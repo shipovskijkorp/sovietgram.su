@@ -3,14 +3,9 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Q
-from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
 
 from .models import SecurityEvent, User
 
@@ -72,17 +67,6 @@ def record_event(request, user, kind, *, previous_email="", new_email="", show_d
                 lambda: _send_login_alert(locked.pk, locked.email, event.created_at),
                 robust=True,
             )
-
-
-@login_required
-@never_cache
-@require_GET
-def security_history(request):
-    events = SecurityEvent.objects.filter(user=request.user).exclude(
-        Q(kind=SecurityEvent.Kind.LOGIN, created_at__lt=timezone.now() - LOGIN_HISTORY),
-    )[:HISTORY_LIMIT]
-    return render(request, "accounts/security_history.html", {"events": events})
-
 
 
 def purge_expired_logins(*, now=None, limit=500):

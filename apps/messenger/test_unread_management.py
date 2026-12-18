@@ -135,6 +135,12 @@ class UnreadManagementTests(TestCase):
         self.assertTrue(Message.objects.filter(pk=hidden_message.pk).exists())
         self.assertEqual(self.client.get(self.all_url).status_code, 405)
 
+    def test_mark_all_native_redirect_ignores_stale_settings_next(self):
+        response = self.client.post(self.all_url, {"next": "/?settings=privacy"})
+        self.assertRedirects(response, reverse("messenger:home"))
+        response = self.client.post(self.all_url, {"scope": "archive", "next": "/?settings=chat"})
+        self.assertRedirects(response, reverse("messenger:home") + "?archived=1")
+
     def test_mark_all_respects_history_visibility(self):
         group = Chat.objects.create(type=Chat.Type.GROUP, title="New member", history_visible_to_new_members=False)
         ChatParticipant.objects.create(chat=group, user=self.bob)

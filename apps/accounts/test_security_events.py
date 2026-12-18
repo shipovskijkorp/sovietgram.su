@@ -41,7 +41,7 @@ class SecurityEventTests(TestCase):
             self.sign_in(self.user)
         self.assertEqual(len(mail.outbox), 2)
 
-    def test_history_private_escaped_and_bounded(self):
+    def test_events_are_kept_but_user_history_route_is_removed(self):
         request = RequestFactory().get("/", HTTP_USER_AGENT="<script>alert(1)</script>")
         for _ in range(HISTORY_LIMIT + 1):
             record_event(request, self.user, SecurityEvent.Kind.FACTOR_CODES)
@@ -49,11 +49,9 @@ class SecurityEventTests(TestCase):
                      self.other, SecurityEvent.Kind.PASSWORD)
         self.assertEqual(SecurityEvent.objects.filter(user=self.user).count(), HISTORY_LIMIT)
         self.client.force_login(self.user)
-        page = self.client.get(reverse("accounts:security_history"))
-        self.assertContains(page, "&lt;script&gt;alert(1)&lt;/script&gt;")
-        self.assertNotContains(page, "other-private-device")
-        self.client.logout()
-        self.assertEqual(self.client.get(reverse("accounts:security_history")).status_code, 302)
+        self.assertEqual(self.client.get("/settings/security-history/").status_code, 404)
+        self.assertNotContains(self.client.get(reverse("messenger:home")), 'href="/settings/security-history/"')
+        self.assertTrue(SecurityEvent.objects.filter(user=self.other, device="other-private-device").exists())
 
     def test_smtp_failure_does_not_block_login(self):
         with patch("apps.accounts.security_events.send_mail", side_effect=OSError("unavailable")):

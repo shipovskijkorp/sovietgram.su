@@ -7,7 +7,6 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import User
-from apps.accounts.storage_views import storage_summary
 from .models import Chat, Message, MessageAttachment, SavedGif
 from .services import get_or_create_direct_chat
 from .test_gif_and_formatting import gif_bytes
@@ -56,7 +55,7 @@ class GifLibraryTests(TestCase):
         self.assertEqual(self.asset(item, self.other, self.peer).status_code, 404)
         self.assertTrue(self.upload(name="Duplicate").json()["already_saved"])
         self.assertEqual(SavedGif.objects.count(), 1)
-        self.assertEqual(storage_summary(self.owner)["gif_bytes"], len(gif_bytes()))
+        self.assertEqual(item.size, len(gif_bytes()))
         response = self.asset(item)
         self.assertEqual(response["Content-Type"], "image/gif")
         self.assertIn("no-store", response["Cache-Control"])
