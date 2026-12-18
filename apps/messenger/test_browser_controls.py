@@ -520,6 +520,24 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.visible("#messageInput")
         self.hidden("#communityDirectoryDialog")
 
+    def test_drawer_places_profile_first_and_administration_in_separate_zone(self):
+        self.owner.platform_role = User.PlatformRole.ADMIN
+        self.owner.save(update_fields=["platform_role"])
+        for viewport in ({"width": 1360, "height": 900}, {"width": 390, "height": 844}):
+            with self.subTest(viewport=viewport):
+                self.page.set_viewport_size(viewport)
+                self.go()
+                self.click("#profileMenuButton")
+                nav = self.page.locator("#profileMenu .profile-drawer__nav")
+                self.expect(nav.locator(":scope > :nth-child(1)")).to_have_text("Мой аккаунт")
+                self.expect(nav.locator(":scope > :nth-child(2)")).to_have_class("drawer-menu-divider")
+                self.expect(nav.locator(":scope > :nth-child(3)")).to_have_text("Администрирование")
+                self.expect(nav.locator(":scope > :nth-child(4)")).to_have_class("drawer-menu-divider")
+                self.expect(nav.locator(":scope > :nth-child(5)")).to_have_text("Контакты")
+                self.expect(nav.locator("#platformAdminEntry")).to_have_attribute("href", reverse("administration:dashboard"))
+                nav.get_by_role("link", name="Мой аккаунт", exact=True).click()
+                self.visible("#userProfileOverlay")
+
     def test_drawer_icons_and_directory_select_spacing(self):
         for theme, viewport in (
             ("light", {"width": 1360, "height": 900}),
@@ -536,12 +554,12 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 rows = nav.locator("a")
                 self.assertEqual(rows.count(), rows.locator(":scope > svg.drawer-menu-icon").count())
                 self.expect(rows.locator("strong")).to_have_text([
-                    "Контакты", "Избранное", "Архив", "Папки чатов",
+                    "Мой аккаунт", "Контакты", "Избранное", "Архив", "Папки чатов",
                     "Каталог сообществ", "Мои заявки", "Создать группу", "Создать канал",
                     "Наборы стикеров", "Мои GIF",
-                    "Мой профиль", "Настройки", "Мои жалобы", "Установить приложение",
+                    "Настройки", "Мои жалобы", "Установить приложение",
                 ])
-                self.expect(nav.locator(".drawer-menu-divider")).to_have_count(3)
+                self.expect(nav.locator(".drawer-menu-divider")).to_have_count(4)
                 styles = rows.evaluate_all("""rows => rows.filter(row => row.getBoundingClientRect().width > 0).map(row => {
                     const icon = row.querySelector("svg.drawer-menu-icon");
                     const style = getComputedStyle(icon);
