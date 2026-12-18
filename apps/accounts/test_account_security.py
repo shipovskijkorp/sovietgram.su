@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AccountSecurityRequest, User
+from .models import AccountSecurityRequest, SecurityEvent, User
 
 RESET = AccountSecurityRequest.Purpose.PASSWORD_RESET
 CHANGE = AccountSecurityRequest.Purpose.EMAIL_CHANGE
@@ -162,6 +162,8 @@ class AccountSecurityTests(TestCase):
         self.assertEqual(self.user.email, "new@example.net")
         self.assertIsNotNone(self.user.email_verified_at)
         self.assertEqual(mail.outbox[-1].to, ["ivan@example.com"])
+        event = SecurityEvent.objects.get(user=self.user, kind=SecurityEvent.Kind.EMAIL)
+        self.assertEqual((event.previous_email, event.new_email), ("ivan@example.com", "new@example.net"))
         self.assertIsNone(AccountSecurityRequest.objects.get(user=self.user, purpose=CHANGE).token_digest)
         self.assertEqual(other_device.post(url).status_code, 400)
         self.assertFalse(other_device.login(username="ivan@example.com", password=self.password))

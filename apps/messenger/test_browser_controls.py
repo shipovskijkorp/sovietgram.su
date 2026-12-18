@@ -279,6 +279,46 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.expect(self.page.get_by_text("Ожидает подтверждения: new-peer@example.net.", exact=False)).to_be_visible()
         self.expect(self.page.get_by_text("peer@example.net", exact=True)).to_be_visible()
 
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_platform_history_and_password_reset_link(self):
+        import pyotp
+        from django.core import mail
+        from django.utils import timezone
+
+        from apps.accounts.models import SecurityEvent
+        from apps.accounts.two_factor import encrypt_secret, new_recovery_codes
+
+        codes, hashes = new_recovery_codes()
+        User.objects.filter(pk=self.other.pk).update(
+            platform_role="admin", two_factor_secret=encrypt_secret(pyotp.random_base32()),
+            two_factor_recovery_hashes=hashes,
+        )
+        self.other.refresh_from_db()
+        User.objects.filter(pk=self.peer.pk).update(email_verified_at=timezone.now())
+        SecurityEvent.objects.create(user=self.peer, kind=SecurityEvent.Kind.LOGIN, device="Test Linux browser")
+        SecurityEvent.objects.create(user=self.peer, kind=SecurityEvent.Kind.EMAIL,
+                                     previous_email="old-peer@example.net", new_email=self.peer.email)
+        self.client.force_login(self.other)
+        self.context.add_cookies([{
+            "name": settings.SESSION_COOKIE_NAME,
+            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            "url": self.live_server_url,
+        }])
+        target_url = self.live_server_url + reverse("administration:user_detail", args=[self.peer.pk])
+        self.page.goto(target_url, wait_until="domcontentloaded")
+        self.page.get_by_role("link", name="История безопасности и сброс пароля").click()
+        self.expect(self.page.get_by_text("Test Linux browser")).to_be_visible()
+        self.page.get_by_role("link", name="Почта", exact=True).click()
+        self.expect(self.page.get_by_text("old-peer@example.net", exact=True)).to_be_visible()
+        self.page.locator("summary").get_by_text("Отправить ссылку на почту").click()
+        form = self.page.locator('form[action*="/security/reset/"]')
+        form.get_by_label("Ваш текущий пароль").fill("Password-1945!")
+        form.get_by_label("Ваш код 2FA").fill(codes[0])
+        form.get_by_label("Причина").fill("Запрос пользователя")
+        form.get_by_role("button", name="Отправить ссылку").click()
+        self.expect(self.page.get_by_text("Ссылка отправлена на подтверждённую почту пользователя.")).to_be_visible()
+        self.assertEqual(mail.outbox[-1].to, [self.peer.email])
+
     def test_platform_admin_enters_private_channel_and_posts_as_self(self):
         import pyotp
         from apps.accounts.two_factor import encrypt_secret

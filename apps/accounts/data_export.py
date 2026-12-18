@@ -22,7 +22,8 @@ from apps.messenger.models import (
     MessageReaction, SavedGif, ScheduledAttachment, ScheduledMessage, Sticker, StickerPack,
 )
 from .account_security import FactorConfirmedForm, _limited, _page
-from .models import User, UserBlock
+from .security_events import LOGIN_HISTORY
+from .models import SecurityEvent, User, UserBlock
 from .two_factor import verify_factor_locked
 
 # Bound temporary disk and CPU use on a small VPS. Never silently truncate.
@@ -173,7 +174,9 @@ def build_export(user, include_files=False):
             writer.jsonl("identity_reservations.jsonl", rows(
                 user.identity_reservations.filter(expires_at__gt=now), "kind", "value", "expires_at",
             ))
-            writer.jsonl("security_events.jsonl", rows(user.security_events.all(), "kind", "device", "created_at"))
+            writer.jsonl("security_events.jsonl", rows(user.security_events.exclude(
+                Q(kind=SecurityEvent.Kind.LOGIN, created_at__lt=now - LOGIN_HISTORY),
+            ), "kind", "device", "created_at", "previous_email", "new_email"))
             writer.jsonl("contacts.jsonl", rows(Contact.objects.filter(owner=user),
                 "user_id", "user__username", "alias", "created_at"))
             writer.jsonl("blocked.jsonl", rows(UserBlock.objects.filter(blocker=user),

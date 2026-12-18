@@ -3,6 +3,7 @@
 {% block title %}Управление Sovietgram{% endblock %}
 {% block body_class %}platform-admin-body{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'css/administration.css' %}?v={{ static_version }}">{% endblock %}
+{% block flash_messages %}{% if screen != "user_security" %}{{ block.super }}{% endif %}{% endblock %}
 {% block content %}
 <div class="platform-shell">
   <aside class="platform-sidebar">
@@ -10,7 +11,7 @@
     <div class="platform-identity"><strong>@{{ request.user.username }}</strong><small>{{ request.user.platform_role_label }}</small></div>
     <nav aria-label="Администрирование">
       <a href="{% url 'administration:dashboard' %}" {% if screen == 'dashboard' %}aria-current="page"{% endif %}>Обзор</a>
-      {% if can_users %}<a href="{% url 'administration:users' %}" {% if screen == 'users' or screen == 'user' %}aria-current="page"{% endif %}>Пользователи</a>{% endif %}
+      {% if can_users %}<a href="{% url 'administration:users' %}" {% if screen == 'users' or screen == 'user' or screen == 'user_security' %}aria-current="page"{% endif %}>Пользователи</a>{% endif %}
       {% if can_communities %}<a href="{% url 'administration:communities' %}" {% if screen == 'communities' or screen == 'community' or screen == 'community_members' %}aria-current="page"{% endif %}>Сообщества</a>{% endif %}
       <a href="{% url 'administration:reports' %}" {% if screen == 'reports' or screen == 'report' %}aria-current="page"{% endif %}>Жалобы</a>
       {% if can_audit %}<a href="{% url 'administration:audit' %}" {% if screen == 'audit' %}aria-current="page"{% endif %}>Журнал действий</a>{% endif %}
@@ -46,6 +47,7 @@
     {% elif screen == 'user' %}
       <header class="platform-heading"><div><a href="{% url 'administration:users' %}">← Пользователи</a><h1>{{ target.display_name }}</h1><p>@{{ target.username }} · ID {{ target.pk }}</p></div><span class="platform-status">{{ target.platform_role_label }}</span></header>
       <section class="platform-section"><h2>Информация</h2><dl class="platform-details"><dt>Статус</dt><dd>{% if target.platform_suspended_at %}Заблокирован с {{ target.platform_suspended_at|date:"d.m.Y H:i" }}{% elif target.is_active %}Активен{% else %}Неактивен{% endif %}</dd><dt>Почта</dt><dd>{{ target.email }}{% if target.email_verified_at %} · подтверждена{% endif %}</dd><dt>Двухфакторная защита</dt><dd>{{ target.two_factor_enabled|yesno:"Включена,Выключена" }}</dd><dt>Зарегистрирован</dt><dd>{{ target.date_joined|date:"d.m.Y H:i" }}</dd><dt>Последняя активность</dt><dd>{{ target.last_seen_at|date:"d.m.Y H:i"|default:"Нет данных" }}</dd><dt>Жалобы на аккаунт</dt><dd>{{ reports_count }}</dd>{% if target.platform_suspension_reason %}<dt>Причина блокировки</dt><dd>{{ target.platform_suspension_reason }}</dd>{% endif %}</dl></section>
+      {% if ordinary and target.pk != request.user.pk %}<p><a href="{% url 'administration:user_security' target.pk %}">История безопасности и сброс пароля</a></p>{% endif %}
       {% if identity_form %}
       <section class="platform-section">
         <h2>Имя, @ID и почта</h2>
@@ -65,6 +67,8 @@
         <form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Причина<input name="reason" maxlength="300" required></label>
         {% if target.platform_suspended_at %}<button name="action" value="restore">Снять блокировку</button>{% elif target.is_active %}<button name="action" value="revoke_sessions">Завершить все сеансы</button><button class="platform-danger" name="action" value="suspend">Заблокировать</button>{% endif %}</form></section>{% endif %}
       {% if can_assign %}<section class="platform-section"><h2>Глобальная роль</h2><p>Роль меняется только у обычных аккаунтов и требует повторного входа. Для выдачи прав нужна включённая 2FA.</p><form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Роль<select name="role"><option value="" {% if not target.platform_role %}selected{% endif %}>Пользователь</option><option value="moderator" {% if target.platform_role == 'moderator' %}selected{% endif %}>Модератор</option><option value="admin" {% if target.platform_role == 'admin' %}selected{% endif %}>Администратор</option></select></label><label>Причина<input name="reason" maxlength="300" required></label><button name="action" value="role">Сохранить роль</button></form></section>{% endif %}
+    {% elif screen == 'user_security' %}
+      {% include 'administration/_account_security.html' %}
     {% elif screen == 'communities' %}
       <header class="platform-heading"><div><h1>Сообщества</h1></div></header>
       <form class="platform-filter" method="get"><input name="q" value="{{ q }}" placeholder="Поиск" aria-label="Поиск" maxlength="150"><select name="status"><option value="">Все</option><option value="group" {% if status == 'group' %}selected{% endif %}>Группы</option><option value="channel" {% if status == 'channel' %}selected{% endif %}>Каналы</option><option value="restricted" {% if status == 'restricted' %}selected{% endif %}>Ограниченные</option></select><button>Найти</button></form>

@@ -89,6 +89,7 @@ class User(AbstractUser):
     platform_suspended_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
     platform_suspension_reason = models.CharField(max_length=300, blank=True, default="", editable=False)
     security_version = models.PositiveBigIntegerField(default=0, editable=False)
+    password_change_required = models.BooleanField(default=False, editable=False)
     last_login_alert_at = models.DateTimeField(null=True, blank=True, editable=False)
     two_factor_secret = models.TextField(blank=True, default="", editable=False)
     two_factor_recovery_hashes = models.JSONField(default=list, blank=True, editable=False)
@@ -205,6 +206,7 @@ class SecurityEvent(models.Model):
         LOGIN = "login", "Вход в аккаунт"
         PASSWORD = "password", "Изменение пароля"
         RESET = "password_reset", "Восстановление пароля"
+        ADMIN_RESET = "admin_password_reset", "Пароль сброшен администратором"
         EMAIL = "email_change", "Изменение почты"
         FACTOR_ENABLE = "factor_enable", "Включение двухфакторной защиты"
         FACTOR_DISABLE = "factor_disable", "Отключение двухфакторной защиты"
@@ -215,11 +217,17 @@ class SecurityEvent(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="security_events")
     kind = models.CharField(max_length=20, choices=Kind.choices)
     device = models.CharField(max_length=240, blank=True, default="")
+    previous_email = models.EmailField(blank=True, default="")
+    new_email = models.EmailField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("-id",)
-        indexes = [models.Index(fields=["user", "-id"], name="sg_security_user_idx")]
+        indexes = [
+            models.Index(fields=["user", "-id"], name="sg_security_user_idx"),
+            models.Index(fields=["user", "kind", "-created_at"], name="sg_security_kind_time_idx"),
+            models.Index(fields=["created_at"], condition=models.Q(kind="login"), name="sg_security_login_expiry_idx"),
+        ]
 
 
 class AvatarHistory(models.Model):

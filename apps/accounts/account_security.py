@@ -184,6 +184,22 @@ def _send(request, user, purpose, email, token):
         return False
 
 
+
+def reserve_password_reset(user):
+    """Use the ordinary reset token and cooldown; caller locks the user."""
+    if not _eligible(user) or not user.email_verified_at or not user.email or user.platform_suspended_at:
+        return None
+    return _reserve(user, RESET, user.email)
+
+
+def send_password_reset(request, user, token):
+    # Avoid mailing an already invalidated token after a concurrent change.
+    current, pending = _candidate(token, RESET)
+    if not pending or current.pk != user.pk:
+        return False
+    return _send(request, current, RESET, pending.email, token)
+
+
 def _candidate(token, purpose, lock=False):
     if not TOKEN_RE.fullmatch(token):
         return None, None
@@ -239,10 +255,10 @@ def password_reset_request(request):
                 user = User.objects.select_for_update().filter(
                     email__iexact=email, is_active=True, email_verified_at__isnull=False,
                 ).first()
-                if _eligible(user):
-                    token = _reserve(user, RESET, user.email)
+                if user:
+                    token = reserve_password_reset(user)
             if token:
-                _send(request, user, RESET, user.email, token)
+                send_password_reset(request, user, token)
         # Identical redirect and response for unknown, inactive, unverified,
         # throttled, and SMTP-failed accounts.
         return redirect("accounts:password_reset_sent")
@@ -270,16 +286,19 @@ def password_reset_confirm(request, token):
         if pending:
             form = SetPasswordForm(user, request.POST if request.method == "POST" else None)
             if request.method == "POST" and form.is_valid():
-                user = form.save(commit=False)
-                user.save(update_fields=["password"])
-                record_event(request, user, SecurityEvent.Kind.RESET)
-                _consume(pending)
-                # Password-derived session hashes invalidate existing Django
-                # sessions and stored multi-account slots. Do not auto-login.
-                messages.success(request, "Пароль изменён. Войдите с новым паролем.")
-                if request.user.is_authenticated and request.user.pk != user.pk:
-                    return redirect("accounts:add_account")
-                return redirect("accounts:login")
+                if user.password_change_required and user.check_password(form.cleaned_data["new_password1"]):
+                    form.add_error("new_password1", "Новый пароль должен отличаться от временного.")
+                else:
+                    user = form.save(commit=False)
+                    user.password_change_required = False
+                    user.save(update_fields=["password", "password_change_required"])
+                    record_event(request, user, SecurityEvent.Kind.RESET)
+                    _consume(pending)
+                    # Password-derived hashes invalidate sessions and saved slots.
+                    messages.success(request, "Пароль изменён. Войдите с новым паролем.")
+                    if request.user.is_authenticated and request.user.pk != user.pk:
+                        return redirect("accounts:add_account")
+                    return redirect("accounts:login")
             return _page(request, title="Новый пароль", heading="Установите новый пароль",
                          description="После смены пароля прежние сеансы аккаунта завершатся.",
                          form=form, submit="Сохранить пароль",
@@ -388,11 +407,13 @@ def email_change_confirm(request, token):
                 proposal.delete()
                 if normalize(user.email) != normalize(pending.email):
                     reserve(user, user.email, OLD)
+            previous_email = user.email if user.email.casefold() != pending.email.casefold() else ""
             user.email = pending.email
             user.email_verified_at = timezone.now()
             user.email_verification_sent_at = None
             user.save(update_fields=["email", "email_verified_at", "email_verification_sent_at"])
-            record_event(request, user, SecurityEvent.Kind.EMAIL)
+            record_event(request, user, SecurityEvent.Kind.EMAIL,
+                         previous_email=previous_email, new_email=user.email)
             _consume(pending)
     except (IntegrityError, ValidationError):
         # Another account may have claimed the address since issuance.

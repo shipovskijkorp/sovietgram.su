@@ -13,7 +13,8 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import User
+from .models import SecurityEvent, User
+from .security_events import record_event
 
 
 VERIFICATION_SALT = "sovietgram.email-verification.v1"
@@ -89,25 +90,28 @@ def send_verification_email(request, user):
         raise RuntimeError("SMTP backend did not accept the verification message.")
 
 
-def confirm_verification(token):
+@transaction.atomic
+def confirm_verification(token, *, request=None):
     """Atomically consume a token. Concurrent double submissions cannot re-activate."""
     user = get_pending_verification(token)
     if user is None:
         return False
-    return bool(
-        User.objects.filter(
-            pk=user.pk,
-            email=user.email,
-            is_active=False,
-            email_verified_at__isnull=True,
-            email_verification_sent_at=user.email_verification_sent_at,
-            platform_suspended_at__isnull=True,
-        ).update(
-            is_active=True,
-            email_verified_at=timezone.now(),
-            email_verification_sent_at=None,
-        )
+    activated = User.objects.filter(
+        pk=user.pk,
+        email=user.email,
+        is_active=False,
+        email_verified_at__isnull=True,
+        email_verification_sent_at=user.email_verification_sent_at,
+        platform_suspended_at__isnull=True,
+    ).update(
+        is_active=True,
+        email_verified_at=timezone.now(),
+        email_verification_sent_at=None,
     )
+    if activated and request:
+        record_event(request, user, SecurityEvent.Kind.EMAIL, new_email=user.email)
+    return bool(activated)
+
 
 
 def reserve_resend(email):

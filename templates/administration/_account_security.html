@@ -1,0 +1,63 @@
+<header class="platform-heading">
+  <div>
+    <a href="{% url 'administration:user_detail' target.pk %}">← К аккаунту</a>
+    <h1>История безопасности</h1>
+    <p>{{ target.display_name }} · @{{ target.username }}</p>
+  </div>
+</header>
+<nav class="platform-filter" aria-label="История безопасности">
+  <a href="?section=logins" {% if section == 'logins' %}aria-current="page"{% endif %}>Входы за 90 дней</a>
+  <a href="?section=email" {% if section == 'email' %}aria-current="page"{% endif %}>Почта</a>
+  <a href="?section=password" {% if section == 'password' %}aria-current="page"{% endif %}>Пароли</a>
+</nav>
+{% if section == 'email' %}
+<p>Текущая почта: {{ target.email }}{% if target.email_verified_at %}, подтверждена {{ target.email_verified_at|date:"d.m.Y H:i" }}{% else %}, не подтверждена{% endif %}.</p>
+{% endif %}
+<div class="platform-table-wrap">
+  <table class="platform-table">
+    <thead><tr><th>Дата и время</th>
+      {% if section == 'logins' %}<th>Устройство / браузер</th>
+      {% elif section == 'email' %}<th>Прежний адрес</th><th>Новый адрес</th>
+      {% else %}<th>Действие</th>{% endif %}
+    </tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><time datetime="{{ row.created_at|date:'c' }}">{{ row.created_at|date:"d.m.Y H:i:s" }}</time></td>
+        {% if section == 'logins' %}<td>{{ row.device|default:"Не указано" }}</td>
+        {% elif section == 'email' %}<td>{{ row.previous_email|default:"Не записан" }}</td><td>{{ row.new_email|default:"Не записан" }}</td>
+        {% else %}<td>{{ row.get_kind_display }}</td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="{% if section == 'email' %}3{% else %}2{% endif %}">Нет записей.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if rows.paginator.num_pages > 1 %}
+<nav class="platform-pagination" aria-label="Страницы">
+  {% if rows.has_previous %}<a href="?section={{ section }}&amp;page={{ rows.previous_page_number }}">Назад</a>{% endif %}
+  <span>{{ rows.number }} / {{ rows.paginator.num_pages }}</span>
+  {% if rows.has_next %}<a href="?section={{ section }}&amp;page={{ rows.next_page_number }}">Вперёд</a>{% endif %}
+</nav>
+{% endif %}
+<section class="platform-section">
+  <h2>Сброс пароля</h2>
+  {% if can_send_reset %}
+    <details {% if email_form.is_bound %}open{% endif %}>
+      <summary>Отправить ссылку на почту</summary>
+      <p>Письмо отправляется только на текущую подтверждённую почту. Пароль изменится, когда пользователь откроет ссылку и задаст новый.</p>
+      {% include 'administration/_password_reset_form.html' with form=email_form mode='email' button='Отправить ссылку' %}
+    </details>
+  {% endif %}
+  {% if can_set_temporary %}
+    <details {% if temporary_form.is_bound %}open{% endif %}>
+      <summary>Установить временный пароль</summary>
+      <p>Прежние сеансы завершатся. Пользователь войдёт с временным паролем и 2FA, после чего установит свой пароль.</p>
+      {% include 'administration/_password_reset_form.html' with form=temporary_form mode='temporary' button='Установить временный пароль' %}
+    </details>
+  {% endif %}
+  {% if not can_send_reset and not can_set_temporary %}
+    <p>Сброс недоступен. Для ссылки нужен активный аккаунт с подтверждённой почтой, для временного пароля — включённая 2FA у пользователя.</p>
+  {% elif not can_set_temporary %}
+    <p>Временный пароль доступен только для аккаунтов с 2FA.</p>
+  {% endif %}
+</section>

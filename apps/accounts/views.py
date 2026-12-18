@@ -136,7 +136,7 @@ def resend_verification(request):
 def verify_email(request, token):
     user = get_pending_verification(token)
     if request.method == "POST" and user is not None:
-        if confirm_verification(token):
+        if confirm_verification(token, request=request):
             request.session.pop("pending_verification_email", None)
             messages.success(
                 request,
@@ -273,6 +273,10 @@ class SovietgramPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
         return f"{reverse('messenger:home')}?settings=privacy"
 
     def get(self, request, *args, **kwargs):
+        if request.user.password_change_required:
+            response = super().get(request, *args, **kwargs)
+            response["Cache-Control"] = "no-store"
+            return response
         return redirect(f"{reverse('messenger:home')}?settings=password")
 
     def form_valid(self, form):
@@ -285,11 +289,16 @@ class SovietgramPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
                 form.add_error(None, "Аккаунт или его настройки безопасности изменились. Откройте страницу заново.")
             elif not user.check_password(form.cleaned_data["old_password"]):
                 form.add_error("old_password", "Неверный пароль.")
+            elif user.password_change_required and user.check_password(form.cleaned_data["new_password1"]):
+                form.add_error("new_password1", "Новый пароль должен отличаться от временного.")
+            elif user.password_change_required and not user.two_factor_enabled:
+                form.add_error(None, "Для смены временного пароля используйте восстановление по почте.")
             elif not verify_factor_locked(user, form.cleaned_data.get("otp")):
                 form.add_error("otp", "Нужен действительный код двухфакторной защиты.")
             else:
                 user.set_password(form.cleaned_data["new_password1"])
-                user.save(update_fields=["password"])
+                user.password_change_required = False
+                user.save(update_fields=["password", "password_change_required"])
                 record_event(self.request, user, SecurityEvent.Kind.PASSWORD)
         if form.errors:
             return self.form_invalid(form)

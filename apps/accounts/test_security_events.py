@@ -44,7 +44,7 @@ class SecurityEventTests(TestCase):
     def test_history_private_escaped_and_bounded(self):
         request = RequestFactory().get("/", HTTP_USER_AGENT="<script>alert(1)</script>")
         for _ in range(HISTORY_LIMIT + 1):
-            record_event(request, self.user, SecurityEvent.Kind.PASSWORD)
+            record_event(request, self.user, SecurityEvent.Kind.FACTOR_CODES)
         record_event(RequestFactory().get("/", HTTP_USER_AGENT="other-private-device"),
                      self.other, SecurityEvent.Kind.PASSWORD)
         self.assertEqual(SecurityEvent.objects.filter(user=self.user).count(), HISTORY_LIMIT)
