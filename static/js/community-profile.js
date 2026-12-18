@@ -428,8 +428,10 @@
     try {
       const payload = await fetchJson(opened.urls.update, { method: "POST", body: data });
       renderProfile(payload.profile);
+      window.SovietgramChat?.setChatAddress?.(payload.profile.urls?.chat, payload.profile.id);
       showEditor(false);
       window.SovietgramChat?.syncNow?.();
+      void window.SovietgramSidebar?.refresh?.();
       const headerName = document.querySelector(".conversation-header__identity--community strong");
       if (headerName) headerName.textContent = payload.profile.title;
       toast("Информация обновлена.");
@@ -466,7 +468,7 @@
   });
   usernameRow.addEventListener("click", async () => {
     if (!opened || !opened.username) return;
-    const value = "@" + opened.username;
+    const value = opened.urls?.chat ? new URL(opened.urls.chat, window.location.origin).href : "@" + opened.username;
     try { await navigator.clipboard.writeText(value); }
     catch (_error) {
       const input = document.createElement("textarea");

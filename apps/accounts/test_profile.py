@@ -357,7 +357,7 @@ class ProfileTests(TestCase):
         self.assertEqual(personal["open_method"], "get")
         self.assertEqual(
             personal["open_url"],
-            reverse("messenger:chat", args=[channel.pk]),
+            reverse("messenger:channel_address", args=[channel.username]),
         )
 
     def test_personal_channel_profile_link_joins_public_channel_for_non_member(self):

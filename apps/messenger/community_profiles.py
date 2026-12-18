@@ -24,6 +24,7 @@ from apps.accounts.privacy import is_blocked_between, privacy_allows
 from .platform_community import community_url, owner_access, scoped_chat, scoped_member
 
 from .forms import IMAGE_FORMATS, MEDIA_CONTENT_TYPES, _validate_inline_image
+from .chat_links import chat_url
 from .models import (
     Chat,
     ChatAdminLog,
@@ -305,7 +306,8 @@ def _profile_payload(request, chat):
     media_types = [MessageAttachment.Kind.IMAGE, MessageAttachment.Kind.VIDEO]
     media_count = attachment_query.filter(kind__in=media_types).count()
     file_count = attachment_query.exclude(kind__in=media_types).count()
-    attachment_items = [shared_attachment_payload(item, chat) for item in attachment_query[:90]]
+    address = chat_url(chat, request.user)
+    attachment_items = [shared_attachment_payload(item, chat, address=address) for item in attachment_query[:90]]
     count = len(memberships)
     noun = "подписчиков" if chat.type == Chat.Type.CHANNEL else "участников"
     return {
@@ -337,7 +339,7 @@ def _profile_payload(request, chat):
         "file_count": file_count,
         "protect_content": chat.protect_content,
         "urls": {
-            "chat": reverse("messenger:chat", args=[chat.pk]),
+            "chat": address,
             "profile": reverse("messenger:community_profile", args=[chat.pk]),
             "update": reverse("messenger:community_profile_update", args=[chat.pk]),
             "member_action": reverse("messenger:community_member_action", args=[chat.pk]),
@@ -870,7 +872,7 @@ def join_invite(request, token):
         return redirect("messenger:home")
     if request.method == "GET":
         if ChatParticipant.objects.filter(chat=chat, user=request.user, is_hidden=False).exists():
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(chat_url(chat, request.user))
         pending = ChatJoinRequest.objects.filter(chat=chat, user=request.user, status=ChatJoinRequest.Status.PENDING).exists()
         return render(request, "messenger/join_invite.html", {
             "invite": invite, "chat": chat, "member_count": chat.memberships.count(),
@@ -924,7 +926,7 @@ def join_invite(request, token):
         ChatJoinRequest.objects.filter(chat=chat, user=request.user, status=ChatJoinRequest.Status.PENDING).update(
             status=ChatJoinRequest.Status.APPROVED, decided_at=timezone.now(),
         )
-    return redirect("messenger:chat", chat_id=chat.pk)
+    return redirect(chat_url(chat, request.user))
 
 
 @login_required

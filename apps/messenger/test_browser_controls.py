@@ -130,6 +130,31 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                     delta=1,
                 )
 
+    def test_chat_addresses_work_from_sidebar_and_legacy_bookmark(self):
+        self.group.username = "school_10a"
+        self.group.save(update_fields=["username"])
+        self.channel.username = "steam_free"
+        self.channel.save(update_fields=["username"])
+        self.go()
+
+        for chat, path in (
+            (self.direct, "/chat/peer"),
+            (self.group, "/group/school_10a"),
+            (self.channel, "/channel/steam_free"),
+        ):
+            with self.subTest(path=path):
+                row = self.page.locator(f"[data-chat-row][data-chat-id='{chat.pk}']")
+                self.expect(row).to_have_attribute("href", path)
+                row.click()
+                self.expect(self.page).to_have_url(self.live_server_url + path)
+                self.visible("#messageStage")
+
+        old_path = reverse("messenger:chat", args=[self.direct.pk])
+        suffix = f"?message={self.direct_message.pk}#message-{self.direct_message.pk}"
+        self.page.goto(self.live_server_url + old_path + suffix, wait_until="domcontentloaded")
+        self.expect(self.page).to_have_url(self.live_server_url + "/chat/peer" + suffix)
+        self.expect(self.page.locator("#messageFlow").get_by_text("Browser direct test", exact=True)).to_be_visible()
+
     def test_group_and_channel_management_every_section(self):
         for chat in (self.group, self.channel):
             with self.subTest(chat_type=chat.type):
@@ -306,9 +331,9 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         }])
         target_url = self.live_server_url + reverse("administration:user_detail", args=[self.peer.pk])
         self.page.goto(target_url, wait_until="domcontentloaded")
-        self.page.get_by_role("link", name="История безопасности и сброс пароля").click()
+        self.expect(self.page.get_by_role("heading", name="История безопасности")).to_be_visible()
         self.expect(self.page.get_by_text("Test Linux browser")).to_be_visible()
-        self.page.get_by_role("link", name="Почта", exact=True).click()
+        self.page.get_by_role("link", name="История почты", exact=True).click()
         self.expect(self.page.get_by_text("old-peer@example.net", exact=True)).to_be_visible()
         self.page.locator("summary").get_by_text("Отправить ссылку на почту").click()
         form = self.page.locator('form[action*="/security/reset/"]')
@@ -344,15 +369,23 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         entry.get_by_role("textbox", name="Причина").fill("Проверка канала")
         entry.get_by_role("button", name="Открыть", exact=True).click()
         self.visible("[data-platform-community]")
+        # The banner is server-rendered; menu handlers attach during page load.
+        self.page.wait_for_load_state("domcontentloaded")
         self.menu("[data-open-community-settings]")
         self.visible("#communitySettings")
         self.click("#communitySettingsClose")
         self.click("#communityProfileClose")
         self.hidden("#communityProfile")
         self.page.locator("#messageInput").fill("Сообщение администратора")
-        self.page.locator("#messageInput").press("Enter")
+        send_url = self.live_server_url + reverse("messenger:send_message", args=[self.channel.pk])
+        with self.page.expect_response(
+            lambda response: response.url.split("?", 1)[0] == send_url and response.request.method == "POST",
+        ) as sent:
+            self.page.locator("#messageInput").press("Enter")
+        payload = sent.value.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["message"]["sender_id"], admin.pk)
         self.expect(self.page.get_by_text("Сообщение администратора", exact=True)).to_be_visible()
-        self.assertTrue(Message.objects.filter(chat=self.channel, sender=admin, text="Сообщение администратора").exists())
         self.assertFalse(ChatParticipant.objects.filter(chat=self.channel, user=admin).exists())
         self.page.get_by_role("button", name="Выйти из режима").click()
         self.expect(self.page.get_by_role("heading", name="Сообщества", exact=True)).to_be_visible()
@@ -1238,7 +1271,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.expect(self.page.locator(work_tab)).to_have_attribute("aria-current", "page")
         self.visible(f'#chatList [data-chat-id="{self.group.pk}"]')
         self.expect(self.page.locator(f'#chatList [data-chat-id="{self.channel.pk}"]')).to_have_count(0)
-        self.expect(self.page).to_have_url(re.compile(rf"/chat/{self.direct.pk}/\?folder={work.pk}$"))
+        self.expect(self.page).to_have_url(re.compile(rf"/chat/{self.peer.username}\?folder={work.pk}$"))
         self.expect(draft).to_have_value("Папка не должна закрывать чат")
         self.assertEqual(self.page.evaluate("window.folderSwitchSentinel"), "same document")
         self.page.locator(work_tab).click(button="right")
@@ -1298,7 +1331,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.expect(rail.locator("a[data-folder-tab]").nth(1)).to_have_attribute("data-folder-tab", str(second.pk))
         self.assertEqual(list(ChatFolder.objects.filter(owner=self.owner).order_by("position").values_list("pk", flat=True)),
                          [second.pk, first.pk])
-        self.expect(self.page).to_have_url(re.compile(rf"/chat/{self.direct.pk}/$"))
+        self.expect(self.page).to_have_url(re.compile(rf"/chat/{self.peer.username}$"))
 
     def test_swiping_between_folders_does_not_archive_a_chat(self):
         from .models import ChatFolder

@@ -112,7 +112,7 @@ class MessengerTests(TestCase):
             {"text": "Привет, товарищ."},
         )
 
-        self.assertRedirects(response, reverse("messenger:chat", args=[chat.pk]))
+        self.assertRedirects(response, reverse("messenger:direct_address", args=[self.bob.username]))
         message = Message.objects.get()
         self.assertEqual(message.sender, self.alice)
         self.assertEqual(message.text, "Привет, товарищ.")
@@ -129,7 +129,7 @@ class MessengerTests(TestCase):
             {"text": "Подпись", "attachment_mode": "media", "attachments": upload},
         )
 
-        self.assertRedirects(response, reverse("messenger:chat", args=[chat.pk]))
+        self.assertRedirects(response, reverse("messenger:direct_address", args=[self.bob.username]))
         attachment = MessageAttachment.objects.get()
         self.assertEqual(attachment.kind, MessageAttachment.Kind.IMAGE)
         self.assertEqual(attachment.original_name, "photo.png")
@@ -147,7 +147,7 @@ class MessengerTests(TestCase):
             {"attachment_mode": "file", "attachments": upload},
         )
 
-        self.assertRedirects(response, reverse("messenger:chat", args=[chat.pk]))
+        self.assertRedirects(response, reverse("messenger:direct_address", args=[self.bob.username]))
         attachment = MessageAttachment.objects.get()
         self.assertEqual(attachment.kind, MessageAttachment.Kind.FILE)
         self.assertEqual(attachment.original_name, "original.png")
@@ -176,7 +176,7 @@ class MessengerTests(TestCase):
             reverse("messenger:send_message", args=[chat.pk]),
             {"attachment_mode": "file", "attachments": file_upload},
         )
-        self.assertRedirects(response, reverse("messenger:chat", args=[chat.pk]))
+        self.assertRedirects(response, reverse("messenger:direct_address", args=[self.bob.username]))
         self.assertEqual(MessageAttachment.objects.get().kind, MessageAttachment.Kind.FILE)
 
     def test_empty_message_is_rejected(self):
@@ -185,7 +185,7 @@ class MessengerTests(TestCase):
             reverse("messenger:send_message", args=[chat.pk]),
             {"text": "   "},
         )
-        self.assertRedirects(response, reverse("messenger:chat", args=[chat.pk]))
+        self.assertRedirects(response, reverse("messenger:direct_address", args=[self.bob.username]))
         self.assertFalse(Message.objects.exists())
 
     def test_poll_returns_new_messages_without_marking_them_read(self):

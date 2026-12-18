@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.accounts.privacy import privacy_allows
 
 from .platform_community import community_url, scope_active
+from .chat_links import chat_url, direct_key
 
 from .markdown import render_message_markdown
 from .todos import task_payload
@@ -29,9 +30,9 @@ from .models import (
 @transaction.atomic
 def get_or_create_direct_chat(first_user, second_user):
     if first_user.pk == second_user.pk:
-        direct_key = f"self:{first_user.pk}"
+        key = direct_key(first_user.pk, second_user.pk)
         chat, created = Chat.objects.get_or_create(
-            direct_key=direct_key,
+            direct_key=key,
             defaults={
                 "type": Chat.Type.PRIVATE,
                 "auto_delete_seconds": int(
@@ -47,10 +48,9 @@ def get_or_create_direct_chat(first_user, second_user):
             )
         return chat
 
-    low_id, high_id = sorted((first_user.pk, second_user.pk))
-    direct_key = f"{low_id}:{high_id}"
+    key = direct_key(first_user.pk, second_user.pk)
     chat, created = Chat.objects.get_or_create(
-        direct_key=direct_key,
+        direct_key=key,
         defaults={
             "type": Chat.Type.PRIVATE,
             "auto_delete_seconds": int(
@@ -282,7 +282,8 @@ def visible_chat_attachments(chat, membership):
     return query.order_by("-pk")
 
 
-def shared_attachment_payload(attachment, chat):
+def shared_attachment_payload(attachment, chat, viewer=None, *, address=None):
+    address = address or chat_url(chat, viewer)
     return {
         "id": attachment.pk,
         "kind": attachment.kind,
@@ -297,7 +298,7 @@ def shared_attachment_payload(attachment, chat):
         ),
         "created_at": timezone.localtime(attachment.created_at).strftime("%d.%m.%Y %H:%M"),
         "message_url": community_url(
-            f"{reverse('messenger:chat', args=[chat.pk])}?message={attachment.message_id}#message-{attachment.message_id}", chat.pk
+            f"{address}?message={attachment.message_id}#message-{attachment.message_id}", chat.pk
         ),
     }
 

@@ -22,6 +22,8 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from apps.messenger.chat_links import chat_url
+
 from .email_verification import (
     confirm_verification,
     get_pending_verification,
@@ -204,7 +206,7 @@ def _personal_channel_payload(channel, viewer=None):
         and channel.memberships.filter(user=viewer).exists()
     )
     if is_member:
-        open_url = reverse("messenger:chat", args=[channel.pk])
+        open_url = chat_url(channel, viewer)
         open_method = "get"
     elif channel.username and viewer and getattr(viewer, "is_authenticated", False):
         open_url = reverse("messenger:join_public_chat", args=[channel.username])
@@ -878,11 +880,11 @@ def public_profile(request, username):
                 user=profile_user, is_hidden=False, chat__type=Chat.Type.GROUP,
             ).values("chat_id")
             common_groups = [
-                {"id": item["chat_id"], "title": item["chat__title"],
-                 "url": reverse("messenger:chat", args=[item["chat_id"]])}
-                for item in ChatParticipant.objects.filter(
+                {"id": membership.chat_id, "title": membership.chat.title,
+                 "url": chat_url(membership.chat, viewer)}
+                for membership in ChatParticipant.objects.filter(
                     user=viewer, is_hidden=False, chat_id__in=peer_groups,
-                ).order_by("chat__title", "chat_id").values("chat_id", "chat__title")
+                ).select_related("chat").order_by("chat__title", "chat_id")
             ]
 
         return JsonResponse(
@@ -943,7 +945,7 @@ def public_profile(request, username):
                 "common_groups": common_groups,
                 "direct_chat": ({
                     "id": direct.chat_id,
-                    "url": reverse("messenger:chat", args=[direct.chat_id]),
+                    "url": chat_url(direct.chat, viewer, peer=profile_user),
                     "action_url": reverse("messenger:chat_action", args=[direct.chat_id]),
                     "is_muted": direct.notifications_muted,
                     "muted_until": direct.muted_until.isoformat()

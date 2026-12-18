@@ -73,7 +73,7 @@ class ChatFeatureTests(TestCase):
         join = self.client.post(
             reverse("messenger:join_public_chat", args=[group.username])
         )
-        self.assertRedirects(join, url)
+        self.assertRedirects(join, reverse("messenger:group_address", args=[group.username]))
         membership.refresh_from_db()
         self.assertFalse(membership.is_hidden)
         self.assertEqual(membership.cleared_before_message_id, 42)
@@ -644,7 +644,7 @@ class ChatFeatureTests(TestCase):
             },
         )
         channel = Chat.objects.get(type=Chat.Type.CHANNEL)
-        self.assertRedirects(response, reverse("messenger:chat", args=[channel.pk]))
+        self.assertRedirects(response, reverse("messenger:channel_address", args=[channel.username]))
 
         search = self.client.get(
             reverse("messenger:contacts"),
@@ -657,7 +657,7 @@ class ChatFeatureTests(TestCase):
         join = self.client.post(
             reverse("messenger:join_public_chat", args=[channel.username])
         )
-        self.assertRedirects(join, reverse("messenger:chat", args=[channel.pk]))
+        self.assertRedirects(join, reverse("messenger:channel_address", args=[channel.username]))
         membership = channel.memberships.get(user=self.charlie)
         self.assertEqual(membership.role, ChatParticipant.Role.MEMBER)
 

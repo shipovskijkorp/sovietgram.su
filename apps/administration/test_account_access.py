@@ -51,6 +51,9 @@ class AccountAccessTests(TestCase):
         return codes
 
     def history(self, target=None):
+        return reverse("administration:user_detail", args=[(target or self.target).pk])
+
+    def legacy_history(self, target=None):
         return reverse("administration:user_security", args=[(target or self.target).pk])
 
     def reset(self, index=0, client=None, **data):
@@ -74,6 +77,8 @@ class AccountAccessTests(TestCase):
                                      previous_email="old@example.org", new_email=self.target.email)
         SecurityEvent.objects.create(user=self.target, kind="password", device="DEVICE-NOT-IN-PASSWORD-HISTORY")
         first = self.staff.get(self.history())
+        self.assertContains(first, 'id="account-security"')
+        self.assertContains(first, "Сброс пароля")
         self.assertContains(first, "&lt;script&gt;recent&lt;/script&gt;")
         for value in ("OLD-LOGIN", "OTHER-ACCOUNT", "old@example.org", self.target.password):
             self.assertNotContains(first, value)
@@ -98,7 +103,22 @@ class AccountAccessTests(TestCase):
         record_event(request, self.target, SecurityEvent.Kind.FACTOR_CODES)
         for kind in (SecurityEvent.Kind.LOGIN, SecurityEvent.Kind.PASSWORD):
             self.assertEqual(self.target.security_events.filter(kind=kind).count(), HISTORY_LIMIT + 1)
-        self.assertContains(self.staff.get(self.history()), "page=2")
+        self.assertContains(self.staff.get(self.history()), "page=2#account-security")
+
+    def test_legacy_history_redirect_preserves_filter_and_page(self):
+        full_url = self.history() + "?section=email&page=2#account-security"
+        self.assertRedirects(
+            self.staff.get(self.legacy_history(), {"section": "email", "page": 2, "extra": "//example.org"}),
+            full_url,
+        )
+
+    def test_display_browser_and_system_with_original_details(self):
+        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/133.0 Safari/537.36 Edg/133.0"
+        SecurityEvent.objects.create(user=self.target, kind="login", device=user_agent)
+        response = self.staff.get(self.history())
+        self.assertContains(response, "Edge · Windows")
+        self.assertContains(response, "<summary>Строка браузера</summary>", html=True)
+        self.assertContains(response, user_agent)
 
     def test_permissions_for_view_and_reset(self):
         self.assertEqual(Client().get(self.history()).status_code, 302)
@@ -107,7 +127,8 @@ class AccountAccessTests(TestCase):
         self.assertEqual(member.get(self.history()).status_code, 403)
         User.objects.filter(pk=self.peer.pk).update(platform_role="moderator")
         self.assertEqual(member.get(self.history()).status_code, 403)
-        self.assertEqual(self.staff.get(self.history(self.actor)).status_code, 403)
+        self.assertEqual(self.staff.get(self.legacy_history(self.actor)).status_code, 403)
+        self.assertNotContains(self.staff.get(self.history(self.actor)), 'id="account-security"')
         csrf = Client(enforce_csrf_checks=True)
         csrf.force_login(self.actor)
         self.assertEqual(self.reset(client=csrf).status_code, 403)
@@ -118,7 +139,9 @@ class AccountAccessTests(TestCase):
     def test_link_uses_existing_flow_only_to_current_verified_email_and_cooldown(self):
         reserve(self.target, "pending@example.net", PROPOSED)
         response = self.reset(email="attacker@example.net")
-        self.assertRedirects(response, self.history())
+        self.assertRedirects(response, self.history() + "#account-security-reset", fetch_redirect_response=False)
+        next_page = self.staff.get(response.url)
+        self.assertContains(next_page, "Ссылка отправлена на подтверждённую почту пользователя.", count=1)
         self.assertEqual(mail.outbox[0].to, [self.target.email])
         self.assertEqual(self.reset(1).status_code, 400)
         self.assertEqual(len(mail.outbox), 1)
@@ -155,7 +178,7 @@ class AccountAccessTests(TestCase):
         original = Client()
         original.force_login(self.target)
         response = self.reset(action="temporary", temporary_password=self.temporary)
-        self.assertRedirects(response, self.history())
+        self.assertRedirects(response, self.history() + "#account-security-reset")
         self.assertEqual(original.get(reverse("messenger:home")).url.split("?")[0], reverse("accounts:login"))
         self.target.refresh_from_db()
         self.assertFalse(self.target.check_password(self.password))

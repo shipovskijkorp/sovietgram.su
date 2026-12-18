@@ -3,7 +3,7 @@ from django.urls import path
 from apps.accounts import share_qr
 from . import platform_community, community_directory, folder_sharing, gifs, sticker_discovery
 
-from . import archive_controls, community_profiles, views, scheduled, notifications, folders, stickers, shared_stickers, link_previews, moderation, discussions
+from . import archive_controls, community_profiles, views, named_chats, scheduled, notifications, folders, stickers, shared_stickers, link_previews, moderation, discussions
 
 app_name = "messenger"
 
@@ -42,6 +42,12 @@ urlpatterns = [
     path("calls/", views.calls, name="calls"),
     path("chat/start/<str:username>/", views.start_chat, name="start_chat"),
     path("chat/<int:chat_id>/", views.chat_detail, name="chat"),
+    path("chat/<str:address>", named_chats.direct_address, name="direct_address"),
+    path("chat/<str:address>/", named_chats.direct_address),
+    path("group/<str:address>", named_chats.community_address, {"chat_type": "group"}, name="group_address"),
+    path("group/<str:address>/", named_chats.community_address, {"chat_type": "group"}),
+    path("channel/<str:address>", named_chats.community_address, {"chat_type": "channel"}, name="channel_address"),
+    path("channel/<str:address>/", named_chats.community_address, {"chat_type": "channel"}),
     path("chat/<int:chat_id>/platform-access/enter/", platform_community.enter, name="community_admin_enter"),
     path("chat/<int:chat_id>/platform-access/leave/", platform_community.leave, name="community_admin_leave"),
     path("chat/<int:chat_id>/export/", views.export_chat_history, name="export_chat_history"),

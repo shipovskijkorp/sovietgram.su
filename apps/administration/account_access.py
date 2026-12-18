@@ -1,11 +1,14 @@
 """Privileged account history and audited recovery operations."""
+from urllib.parse import urlencode
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
@@ -18,7 +21,7 @@ from apps.accounts.security_events import LOGIN_HISTORY, PASSWORD_KINDS, record_
 from apps.accounts.two_factor import verify_factor_locked
 
 from .permissions import check_locked_actor, panel_permission
-from .views import log, ordinary, page, panel, post_reason, valid_id
+from .views import _user_panel, log, ordinary, post_reason, valid_id
 
 
 class ResetForm(forms.Form):
@@ -60,10 +63,52 @@ def _can_set_temporary(target):
     return _active_target(target) and target.two_factor_enabled
 
 
-def _security_panel(request, target, *, form=None, status=200):
-    section = request.GET.get("section", "logins")
-    if section not in ("logins", "email", "password"):
-        section = "logins"
+SECURITY_TABS = (
+    ("logins", "Входы за 90 дней"),
+    ("email", "История почты"),
+    ("password", "История паролей"),
+)
+
+
+def _security_section(request):
+    section = request.GET.get("section")
+    return section if section in dict(SECURITY_TABS) else "logins"
+
+
+def _security_url(request, pk, *, keep_page=False, anchor="account-security"):
+    params = {}
+    section = _security_section(request)
+    if section != "logins":
+        params["section"] = section
+    page = request.GET.get("page", "")
+    if keep_page and len(page) <= 8 and page.isascii() and page.isdecimal():
+        params["page"] = page
+    query = "?" + urlencode(params) if params else ""
+    return reverse("administration:user_detail", args=[pk]) + query + "#" + anchor
+
+
+def _device_summary(device):
+    if not device:
+        return "Не указано"
+    value = device.casefold()
+    browser = next((name for token, name in (
+        ("edg/", "Edge"), ("edga/", "Edge"), ("edgios/", "Edge"), ("opr/", "Opera"), ("samsungbrowser/", "Samsung Internet"),
+        ("firefox/", "Firefox"), ("fxios/", "Firefox"), ("chrome/", "Chrome"),
+        ("crios/", "Chrome"), ("safari/", "Safari"),
+    ) if token in value), None)
+    if browser is None:
+        return device if len(device) <= 60 else "Неизвестный браузер"
+    system = next((name for token, name in (
+        ("android", "Android"), ("iphone", "iOS"), ("ipad", "iPadOS"),
+        ("windows", "Windows"), ("macintosh", "macOS"), ("linux", "Linux"),
+    ) if token in value), None)
+    return f"{browser} · {system}" if system else browser
+
+
+def account_security_context(request, target, *, form=None):
+    if not _can_inspect(request.user, target):
+        return None
+    section = _security_section(request)
     events = SecurityEvent.objects.filter(user=target).order_by("-created_at", "-pk")
     if section == "logins":
         events = events.filter(kind=SecurityEvent.Kind.LOGIN, created_at__gte=timezone.now() - LOGIN_HISTORY)
@@ -71,15 +116,21 @@ def _security_panel(request, target, *, form=None, status=200):
         events = events.filter(kind=SecurityEvent.Kind.EMAIL)
     else:
         events = events.filter(kind__in=PASSWORD_KINDS)
-    return panel(
-        request, "user_security", target=target, status_code=status, section=section,
-        can_send_reset=_can_send_reset(target), can_set_temporary=_can_set_temporary(target),
-        email_form=form if form is not None and form.data.get("action") != "temporary"
-                   else ResetForm(auto_id="id_email_%s"),
-        temporary_form=form if form is not None and form.data.get("action") == "temporary"
-                        else ResetForm(auto_id="id_temporary_%s"),
-        rows=page(request, events),
-    )
+    current_page = Paginator(events, 12).get_page(request.GET.get("page"))
+    if section == "logins":
+        for row in current_page:
+            row.device_summary = _device_summary(row.device)
+    return {
+        "section": section,
+        "tabs": SECURITY_TABS,
+        "can_send_reset": _can_send_reset(target),
+        "can_set_temporary": _can_set_temporary(target),
+        "email_form": form if form is not None and form.data.get("action") != "temporary"
+                      else ResetForm(auto_id="id_email_%s"),
+        "temporary_form": form if form is not None and form.data.get("action") == "temporary"
+                           else ResetForm(auto_id="id_temporary_%s"),
+        "events": current_page,
+    }
 
 
 @panel_permission("users")
@@ -89,7 +140,7 @@ def user_security(request, pk):
     target = get_object_or_404(User, pk=pk)
     if not _can_inspect(request.user, target):
         raise PermissionDenied
-    return _security_panel(request, target)
+    return redirect(_security_url(request, pk, keep_page=True))
 
 
 @panel_permission("users")
@@ -150,13 +201,16 @@ def user_password_reset(request, pk):
                         record_event(request, target, SecurityEvent.Kind.ADMIN_RESET, show_device=False)
                         log(actor, "temporary_password_set", "user", target.pk, target.username,
                             form.cleaned_data["reason"])
-                        messages.success(request, "Временный пароль установлен. Прежние сеансы завершены.")
-                        return redirect("administration:user_security", pk=pk)
+                        messages.success(request, "Временный пароль установлен. Прежние сеансы завершены.",
+                                         extra_tags="account-security-notice")
+                        return redirect(_security_url(request, pk, anchor="account-security-reset"))
 
     if token:
         if send_password_reset(request, target, token):
-            messages.success(request, "Ссылка отправлена на подтверждённую почту пользователя.")
+            messages.success(request, "Ссылка отправлена на подтверждённую почту пользователя.",
+                             extra_tags="account-security-notice")
         else:
-            messages.error(request, "Не удалось отправить ссылку. Проверьте настройки почты и повторите позже.")
-        return redirect("administration:user_security", pk=pk)
-    return _security_panel(request, target, form=form, status=400)
+            messages.error(request, "Не удалось отправить ссылку. Проверьте настройки почты и повторите позже.",
+                           extra_tags="account-security-notice")
+        return redirect(_security_url(request, pk, anchor="account-security-reset"))
+    return _user_panel(request, target, reset_form=form, status_code=400)

@@ -80,6 +80,7 @@ from .community_permissions import (
 from .folder_rules import decorate_folder_categories, folder_unread_counts, matching_chats, requested_folder
 from .membership_statistics import Source as MembershipSource, join_public_membership, leave_collective, record_membership_event
 from .markdown import mentioned_usernames, render_message_markdown
+from .chat_links import chat_url
 from .models import (
     Chat,
     ChatFolder,
@@ -403,6 +404,7 @@ def _decorate_chat_ui(chat, user, aliases=None):
             chat.status_ui = f"канал · {members_count} подписчик(ов)"
         else:
             chat.status_ui = f"группа · {members_count} участник(ов)"
+    chat.url_ui = chat_url(chat, user, peer=chat.other_user)
     return chat
 
 
@@ -1526,7 +1528,7 @@ def calls(request):
 @login_required
 def saved_messages(request):
     chat = get_or_create_direct_chat(request.user, request.user)
-    return redirect("messenger:chat", chat_id=chat.pk)
+    return redirect(chat_url(chat, request.user))
 
 
 @login_required
@@ -1609,7 +1611,7 @@ def create_community(request):
             record_membership_event(chat, MembershipSource.INITIAL_ADD,
                                     count=ChatParticipant.objects.filter(chat=chat, role=ChatParticipant.Role.MEMBER).count())
 
-    redirect_url = reverse("messenger:chat", args=[chat.pk])
+    redirect_url = chat_url(chat, request.user)
     if _wants_json(request):
         return JsonResponse(
             {
@@ -1643,7 +1645,11 @@ def join_public_chat(request, username, source="public"):
             return redirect("messenger:home")
         join_public_membership(chat, request.user,
                                MembershipSource.DIRECTORY if source == "directory" else MembershipSource.PUBLIC)
-    return redirect("messenger:chat", chat_id=chat.pk)
+    url = chat_url(chat, request.user)
+    focus = request.POST.get("message", "")
+    if len(focus) <= 19 and focus.isascii() and focus.isdecimal() and 0 < int(focus) <= 9223372036854775807:
+        url += f"?message={int(focus)}#message-{int(focus)}"
+    return redirect(url)
 
 
 @login_required
@@ -1677,7 +1683,7 @@ def start_chat(request, username):
     ChatParticipant.objects.filter(chat=chat, user=request.user).update(
         is_hidden=False,
     )
-    return redirect("messenger:chat", chat_id=chat.pk)
+    return redirect(chat_url(chat, request.user, peer=target))
 
 
 
@@ -1780,7 +1786,7 @@ def global_search(request):
                 "status": chat.status_ui,
                 "avatar_url": chat.other_user_avatar_url_ui if chat.type == Chat.Type.PRIVATE and chat.other_user else chat.avatar.url if chat.type != Chat.Type.PRIVATE and chat.avatar else "",
                 "avatar_text": chat.avatar_text_ui,
-                "url": reverse("messenger:chat", args=[chat.pk]) + (f"?folder={active_folder.pk}" if active_folder else ""),
+                "url": chat.url_ui + (f"?folder={active_folder.pk}" if active_folder else ""),
                 "is_archived": membership.is_archived,
             })
 
@@ -1900,7 +1906,7 @@ def global_search(request):
             "preview": message.preview[:180],
             "time": timezone.localtime(message.created_at).strftime("%d.%m.%Y %H:%M"),
             "url": (
-                f"{reverse('messenger:chat', args=[chat.pk])}?message={message.pk}"
+                f"{decorated.url_ui}?message={message.pk}"
                 + (f"&folder={active_folder.pk}" if active_folder else "")
                 + f"#message-{message.pk}"
             ),
@@ -2109,7 +2115,7 @@ def idempotent_send(view):
                     "ok": True,
                     "message": _serialized_message(message, request.user, chat),
                     "target_chat_id": chat.pk,
-                    "target_url": community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk),
+                    "target_url": community_url(chat_url(chat, request.user), chat.pk),
                     "replayed": True,
                 })
             response = view(request, *args, **kwargs)
@@ -2142,7 +2148,7 @@ def send_message(request, chat_id):
         for errors in form.errors.values():
             for error in errors:
                 messages.error(request, error)
-        return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+        return redirect(community_url(chat_url(chat, request.user), chat.pk))
 
     sticker_id = form.cleaned_data.get("sticker_id")
     sticker = None
@@ -2160,13 +2166,13 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
         if not privacy_allows(recipient, request.user, "messages"):
             error = "Пользователь ограничил входящие личные сообщения."
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
 
         attachment_mode = form.cleaned_data.get("attachment_mode") or MessageForm.MODE_MEDIA
         if (
@@ -2178,7 +2184,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
 
     restriction = _posting_restriction(
         chat,
@@ -2194,7 +2200,7 @@ def send_message(request, chat_id):
                 response["Retry-After"] = str(retry_after)
             return response
         messages.error(request, error)
-        return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+        return redirect(community_url(chat_url(chat, request.user), chat.pk))
 
     reply_to = None
     reply_id = form.cleaned_data.get("reply_to")
@@ -2208,7 +2214,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse(payload, status=400)
             messages.error(request, "Сообщение для ответа больше недоступно.")
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
 
     attachment_mode = form.cleaned_data.get("attachment_mode") or MessageForm.MODE_MEDIA
     send_as_file = attachment_mode == MessageForm.MODE_FILE
@@ -2230,7 +2236,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": error}, status=403)
             messages.error(request, error)
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
         restriction = _posting_restriction(chat, membership, text=form.cleaned_data["text"],
                                            attachment_kinds=_upload_kinds(form, sticker))
         if restriction:
@@ -2240,7 +2246,7 @@ def send_message(request, chat_id):
                     response["Retry-After"] = str(restriction[1])
                 return response
             messages.error(request, restriction[0])
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
         try:
             raw_quote = form.cleaned_data.get("reply_quote", "")
             if reply_id:
@@ -2256,7 +2262,7 @@ def send_message(request, chat_id):
             if wants_json:
                 return JsonResponse({"ok": False, "error": str(error)}, status=400)
             messages.error(request, str(error))
-            return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+            return redirect(community_url(chat_url(chat, request.user), chat.pk))
         message = Message.objects.create(
             chat=chat,
             sender=request.user,
@@ -2334,7 +2340,7 @@ def send_message(request, chat_id):
     message = _base_message_queryset(chat).get(pk=message.pk)
     if wants_json:
         return JsonResponse({"ok": True, "message": _serialized_message(message, request.user, chat)})
-    return redirect(community_url(reverse("messenger:chat", args=[chat.pk]), chat.pk))
+    return redirect(community_url(chat_url(chat, request.user), chat.pk))
 
 
 @login_required
@@ -3072,7 +3078,7 @@ def forward_message(request, chat_id, message_id):
             "ok": True,
             "message": _serialized_message(forwarded, request.user, target_chat),
             "target_chat_id": target_chat.pk,
-            "target_url": reverse("messenger:chat", args=[target_chat.pk]),
+            "target_url": chat_url(target_chat, request.user),
         }
     )
 
@@ -3512,7 +3518,7 @@ def search_messages(request, chat_id):
                 "sender_name": message.sender.display_name,
                 "preview": message.preview[:220],
                 "time": timezone.localtime(message.created_at).strftime("%d.%m.%Y %H:%M"),
-                "url": community_url(f"{reverse('messenger:chat', args=[chat.pk])}?message={message.pk}#message-{message.pk}", chat.pk),
+                "url": community_url(f"{chat_url(chat, request.user)}?message={message.pk}#message-{message.pk}", chat.pk),
             }
             for message in results
         ],
@@ -3536,7 +3542,7 @@ def chat_action(request, chat_id):
         if wants_json:
             return JsonResponse({"ok": False, "error": message}, status=status)
         messages.error(request, message)
-        return redirect(reverse("messenger:chat", args=[chat.pk]))
+        return redirect(chat_url(chat, request.user))
 
     def action_response(message, redirect_url=None, **extra):
         if wants_json:
@@ -3551,7 +3557,7 @@ def chat_action(request, chat_id):
         if message:
             messages.success(request, message)
         return redirect(
-            redirect_url or reverse("messenger:chat", args=[chat.pk])
+            redirect_url or chat_url(chat, request.user)
         )
 
     if action in ("mark_read", "mark_unread"):
@@ -3584,7 +3590,7 @@ def chat_action(request, chat_id):
             set_membership_pinned(membership, not membership.is_pinned if raw is None else raw == "1")
         return action_response(
             "Чат закреплён." if membership.is_pinned else "Чат откреплён.",
-            _safe_next(request, reverse("messenger:chat", args=[chat.pk])),
+            _safe_next(request, chat_url(chat, request.user)),
             is_pinned=membership.is_pinned,
         )
     elif action == "mute":
@@ -3675,7 +3681,7 @@ def chat_action(request, chat_id):
                     status=400,
                 )
             messages.error(request, "Личный чат нельзя покинуть.")
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(chat_url(chat, request.user))
         if membership.role == ChatParticipant.Role.OWNER:
             if wants_json:
                 return JsonResponse(
@@ -3689,7 +3695,7 @@ def chat_action(request, chat_id):
                 request,
                 "Владелец не может выйти, пока права владельца не переданы.",
             )
-            return redirect("messenger:chat", chat_id=chat.pk)
+            return redirect(chat_url(chat, request.user))
         result = leave_collective(chat.pk, request.user.pk)
         if result == "owner":
             return action_error("Владелец не может выйти, пока права владельца не переданы.", status=403)
@@ -3778,7 +3784,7 @@ def chat_action(request, chat_id):
                 _clear_history_for_user(chat, membership)
                 return action_response(
                     "Избранное очищено.",
-                    reverse("messenger:chat", args=[chat.pk]),
+                    chat_url(chat, request.user),
                     deleted=False,
                     scope="me",
                 )
@@ -3863,7 +3869,7 @@ def chat_action(request, chat_id):
     else:
         messages.error(request, "Неизвестное действие с чатом.")
 
-    return redirect("messenger:chat", chat_id=chat.pk)
+    return redirect(chat_url(chat, request.user))
 
 
 def _draft_reply_payload(chat, membership, user):
@@ -4017,6 +4023,7 @@ def chat_gallery(request, chat_id):
         before = _search_before(request)
     except ValueError:
         return JsonResponse({"ok": False, "error": "Некорректный курсор."}, status=400)
+    address = chat_url(chat, request.user)
     query = visible_chat_attachments(chat, membership)
     counts = dict(query.order_by().values("kind").annotate(total=Count("pk")).values_list("kind", "total"))
     selected = query.filter(kind__in=filters[kind])
@@ -4029,7 +4036,7 @@ def chat_gallery(request, chat_id):
         "ok": True, "account_id": request.user.pk,
         "kind": kind, "protected": chat.protect_content,
         "counts": {key: sum(counts.get(value, 0) for value in values) for key, values in filters.items()},
-        "items": [shared_attachment_payload(row, chat) for row in rows],
+        "items": [shared_attachment_payload(row, chat, address=address) for row in rows],
         "next_before": rows[-1].pk if more else None,
     })
     response["Cache-Control"] = "private, no-store"

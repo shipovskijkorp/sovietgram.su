@@ -111,7 +111,7 @@ class ChatFolderTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, 'id="chatFolderTabs"')
         self.assertContains(page, 'data-folder-id="%s"' % folder.pk)
-        self.assertContains(page, 'href="%s?folder=%s"' % (reverse("messenger:chat", args=[self.first.pk]), folder.pk))
+        self.assertContains(page, 'href="%s?folder=%s"' % (reverse("messenger:direct_address", args=[self.bob.username]), folder.pk))
         self.assertEqual([chat.pk for chat in page.context["chats"]], [self.first.pk])
         snapshot = self.client.get(reverse("messenger:sidebar_snapshot"), {"folder": folder.pk})
         self.assertContains(snapshot, 'data-chat-id="%s"' % self.first.pk)

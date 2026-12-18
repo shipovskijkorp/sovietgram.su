@@ -14,7 +14,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.http import require_POST
@@ -23,6 +22,7 @@ from apps.administration.models import PlatformAudit
 from apps.administration.permissions import check_locked_actor, panel_permission
 
 from .models import Chat, ChatParticipant, MessageAttachment
+from .chat_links import chat_url
 
 SESSION_KEY = "platform_community_access"
 MODE_PARAM = "platform_mode"
@@ -90,7 +90,7 @@ def enter(request, chat_id):
         "until": int(time()) + TTL,
     }
     _audit(user, chat.pk, chat.title or chat.get_type_display(), "community_access", reason)
-    response = redirect(reverse("messenger:chat", args=[chat.pk]) + "?" + urlencode({MODE_PARAM: token}))
+    response = redirect(chat_url(chat, user) + "?" + urlencode({MODE_PARAM: token}))
     response["Referrer-Policy"] = "no-referrer"
     return response
 

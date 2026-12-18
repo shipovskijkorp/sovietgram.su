@@ -1,3 +1,4 @@
+{% load community_access %}
 <div data-contacts-results data-account-id="{{ request.user.pk }}">
   {% if contacts %}
     {% if query %}<h2 class="contacts-section-title">Мои контакты</h2>{% endif %}
@@ -33,7 +34,7 @@
             <span class="contact-list-row__label"><strong>{{ channel.title }}</strong><small>@{{ channel.username }}</small></span>
           </div>
           {% if channel.is_joined_ui %}
-            <a class="contacts-join" href="{% url 'messenger:chat' channel.pk %}">Открыть</a>
+            <a class="contacts-join" href="{% chat_address channel %}">Открыть</a>
           {% else %}
             <form method="post" action="{% url 'messenger:join_public_chat' channel.username %}">
               {% csrf_token %}<button class="contacts-join" type="submit">{% if channel.type == 'channel' %}Подписаться{% else %}Вступить{% endif %}</button>

@@ -123,7 +123,9 @@ def _can_edit_identity(actor, target):
     return actor.pk != target.pk and ordinary(target) and target.is_active and not target.platform_suspended_at
 
 
-def _user_panel(request, target, *, identity_form=None, status_code=200):
+def _user_panel(request, target, *, identity_form=None, reset_form=None, status_code=200):
+    from .account_access import account_security_context
+
     can_edit = _can_edit_identity(request.user, target)
     return panel(
         request, "user", status_code=status_code, target=target, ordinary=ordinary(target),
@@ -132,6 +134,7 @@ def _user_panel(request, target, *, identity_form=None, status_code=200):
         reports_count=PlatformReport.objects.filter(kind="user", target_id=target.pk).count(),
         identity_form=(identity_form if identity_form is not None else AccountIdentityForm()) if can_edit else None,
         identity_proposal=proposed_email(target) if can_edit else None,
+        account_security=account_security_context(request, target, form=reset_form),
     )
 
 

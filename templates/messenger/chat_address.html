@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}{{ name }} — Sovietgram{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+{% block content %}
+<main class="auth-shell">
+  <section class="auth-card">
+    <p>{{ type_label }} · @{{ address }}</p>
+    <h1>{{ name }}</h1>
+    {% if description %}<p>{{ description|linebreaksbr }}</p>{% endif %}
+    {% if action_url %}
+      <form method="post" class="auth-form" action="{{ action_url }}">
+        {% csrf_token %}
+        <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+        {% if focus_id %}<input type="hidden" name="message" value="{{ focus_id }}">{% endif %}
+        <button class="primary-button" type="submit">{{ action_text }}</button>
+      </form>
+    {% else %}
+      <p>{{ unavailable_text }}</p>
+    {% endif %}
+    <p><a href="{% url 'messenger:home' %}">В мессенджер</a></p>
+  </section>
+</main>
+{% endblock %}

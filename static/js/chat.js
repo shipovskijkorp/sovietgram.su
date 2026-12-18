@@ -3,6 +3,21 @@
 (() => {
 const conversation = document.querySelector(".conversation--chat");
 if (!conversation) return;
+// Keep legacy URLs and locally renamed communities on the current address.
+function setChatAddress(address, chatId = conversation.dataset.chatId) {
+  if (!address || String(chatId) !== conversation.dataset.chatId) return;
+  const canonical = new URL(address, window.location.href);
+  if (canonical.origin !== window.location.origin) return;
+  const current = new URL(window.location.href);
+  // A scoped admin tab must keep its grant, but copied links strip it.
+  const mode = current.searchParams.get("platform_mode");
+  if (mode) canonical.searchParams.set("platform_mode", mode);
+  conversation.dataset.chatUrl = canonical.pathname + canonical.search;
+  if (canonical.pathname !== current.pathname) {
+    window.history.replaceState(window.history.state, "", canonical.pathname + current.search + current.hash);
+  }
+}
+setChatAddress(conversation.dataset.chatUrl);
 const form = document.getElementById("messageForm");
 const messageInput = document.getElementById("messageInput");
 const messageFlow = document.getElementById("messageFlow");
@@ -1886,6 +1901,7 @@ document.addEventListener("keydown", (event) => {
 window.renderSovietgramChatMessage = renderMessage;
 window.updateSovietgramChatMessage = applyMessageUpdate;
 window.SovietgramChat = {
+  setChatAddress,
   openPinnedSearch,
   renderPinnedMessages,
   setReply,

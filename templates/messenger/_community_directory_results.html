@@ -1,3 +1,4 @@
+{% load community_access %}
 <div data-directory-results data-account-id="{{ request.user.pk }}">
 <div class="directory-results">
   {% for chat in page %}
@@ -7,7 +8,7 @@
       <strong>{{ chat.title|default:chat.username }}</strong>
       <small>@{{ chat.username }} · {% if chat.type == 'channel' %}Канал{% else %}Группа{% endif %} · {{ chat.directory_members }} {% if chat.type == 'channel' %}подписчиков{% else %}участников{% endif %}</small>
       {% if chat.description %}<p>{{ chat.description|truncatechars:240 }}</p>{% endif %}
-      {% if chat.joined %}<a class="directory-action" href="{% url 'messenger:chat' chat.pk %}">Открыть</a>
+      {% if chat.joined %}<a class="directory-action" href="{% chat_address chat %}">Открыть</a>
       {% else %}<form method="post" action="{% url 'messenger:join_directory_chat' chat.username %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><button type="submit" class="directory-action">Вступить</button></form>{% endif %}
     </div>
   </article>

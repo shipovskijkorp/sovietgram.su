@@ -138,7 +138,7 @@ class CommunityModerationTests(TestCase):
         self.assertEqual(self.call(self.admin, "lift", self.member).status_code, 200)
         self.assertFalse(ChatParticipant.objects.filter(chat=self.chat, user=self.member).exists())
         self.assertRedirects(target.post(reverse("messenger:join_invite", args=[self.invite.token])),
-                             reverse("messenger:chat", args=[self.chat.pk]))
+                             reverse("messenger:group_address", args=[self.chat.username]))
         self.assertTrue(ChatParticipant.objects.filter(chat=self.chat, user=self.member).exists())
         self.assertTrue(ChatAdminLog.objects.filter(chat=self.chat, action="member_ban").exists())
 
@@ -149,7 +149,7 @@ class CommunityModerationTests(TestCase):
         self.assertGreater(row.expires_at, timezone.now())
         ChatMemberModeration.objects.filter(pk=row.pk).update(expires_at=timezone.now()-timedelta(seconds=1))
         self.assertRedirects(self.client_for(self.member).post(reverse("messenger:join_public_chat", args=[self.chat.username])),
-                             reverse("messenger:chat", args=[self.chat.pk]))
+                             reverse("messenger:group_address", args=[self.chat.username]))
         settings = self.client_for(self.owner).get(reverse("messenger:community_settings", args=[self.chat.pk])).json()["settings"]
         self.assertEqual(settings["moderation_count"], 0)
 
@@ -175,7 +175,7 @@ class CommunityModerationTests(TestCase):
         self.assertEqual(target.post(reverse("messenger:community_profile_action", args=[self.chat.pk]),
                                      {"action": "leave"}).status_code, 200)
         self.assertRedirects(target.post(reverse("messenger:join_public_chat", args=[self.chat.username])),
-                             reverse("messenger:chat", args=[self.chat.pk]))
+                             reverse("messenger:group_address", args=[self.chat.username]))
         self.assertEqual(self.send(self.member, "Still denied").status_code, 403)
         self.assertEqual(self.call(self.owner, "restrict", self.member, permissions='["send_links"]').status_code, 200)
         self.assertEqual(self.send(self.member, "https://example.com").status_code, 403)

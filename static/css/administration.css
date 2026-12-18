@@ -38,3 +38,18 @@ body[data-theme="dark"] .platform-metrics section strong.ops-error,body[data-the
 .platform-community-admin-enter summary {color:var(--red,#b42318);cursor:pointer}
 .platform-community-admin-enter form {min-width:170px}
 .platform-community-admin-enter input {width:100%;box-sizing:border-box}
+
+.platform-security,.platform-security-reset {scroll-margin-top:16px}
+.platform-security-tabs {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.platform-security-tabs a {display:inline-flex;align-items:center;min-height:36px;padding:4px 11px;border:1px solid var(--line,#d5c9b9);border-radius:8px;color:inherit;text-decoration:none;font-size:13px;font-weight:650}
+.platform-security-tabs a[aria-current],.platform-security-tabs a:hover {color:var(--red,#b42318);border-color:currentColor;background:color-mix(in srgb,var(--red,#b42318) 8%,transparent)}
+.platform-security-table time {white-space:nowrap;font-variant-numeric:tabular-nums}
+.platform-security-table td:first-child {width:11rem}
+.platform-security-device {margin-top:5px}
+.platform-security-device summary {font-size:11px;opacity:.8;cursor:pointer}
+.platform-security-device small {max-width:60ch;margin-top:3px}
+.platform-security-empty {margin:0;padding:12px;border:1px dashed var(--line,#d5c9b9);border-radius:8px}
+.platform-security-reset details {padding:10px 0;border-bottom:1px solid var(--line,#d5c9b9)}
+.platform-security-reset summary {cursor:pointer;font-size:14px;font-weight:650}
+.platform-security-reset form {align-items:start}
+.platform-security-reset form .errorlist {flex-basis:100%}

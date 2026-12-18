@@ -121,7 +121,7 @@
   {% if selected_chat %}
     <main class="conversation conversation--chat{% if selected_chat.protect_content %} is-content-protected{% endif %}"
           data-chat-id="{{ selected_chat.pk }}"
-          data-chat-url="{% community_link 'messenger:chat' selected_chat.pk selected_chat.pk %}"
+          data-chat-url="{% chat_address selected_chat %}"
           data-gallery-url="{% url 'messenger:chat_gallery' selected_chat.pk %}"
           data-chat-action-url="{% url 'messenger:chat_action' selected_chat.pk %}"
           data-special-send-url="{% url 'messenger:send_special_message' selected_chat.pk %}"
@@ -1117,7 +1117,7 @@
           {% elif attachment.kind == 'video' or attachment.kind == 'video_note' %}
             <a class="shared-media-item shared-media-item--video"{% if attachment.is_spoiler %} data-media-spoiler="{{ attachment.pk }}" aria-label="Показать скрытое медиа"{% endif %} href="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" target="_blank" rel="noopener" data-lightbox-video="{% community_link 'messenger:view_attachment' attachment.pk selected_chat.pk %}" data-media-name="{{ attachment.original_name }}" data-media-download="{% if not selected_chat.protect_content %}{% community_link 'messenger:download_attachment' attachment.pk selected_chat.pk %}{% endif %}"><span>▶</span><small>{{ attachment.original_name }}</small></a>
           {% else %}
-            <a class="shared-file-item" href="{% if selected_chat.protect_content and attachment.kind == 'file' %}{% community_link 'messenger:chat' selected_chat.pk selected_chat.pk attachment.message_id %}{% else %}{{ attachment.ui_url }}{% endif %}"><span>↓</span><span><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span></a>
+            <a class="shared-file-item" href="{% if selected_chat.protect_content and attachment.kind == 'file' %}{% chat_address selected_chat attachment.message_id %}{% else %}{{ attachment.ui_url }}{% endif %}"><span>↓</span><span><strong>{{ attachment.original_name }}</strong><small>{{ attachment.size|filesizeformat }}</small></span></a>
           {% endif %}
         {% endfor %}
       </div>

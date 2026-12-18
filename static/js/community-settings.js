@@ -752,6 +752,10 @@
     if (!settings?.urls?.settings) return null;
     const payload = await post(settings.urls.settings, values);
     if (payload.settings) settings = payload.settings;
+    if (values.section === "type" && payload.profile) {
+      window.SovietgramChat?.setChatAddress?.(payload.profile.urls?.chat, payload.profile.id);
+      void window.SovietgramSidebar?.refresh?.();
+    }
     render();
     return payload;
   }

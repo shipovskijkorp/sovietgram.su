@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load community_access %}
 {% block title %}Мои заявки — Sovietgram{% endblock %}
 {% block body_class %}auth-body{% endblock %}
 {% block content %}
@@ -12,7 +13,7 @@
       <strong>{{ row.chat.title }}</strong>
       <span>{{ row.get_status_display }} · {{ row.created_at|date:"d.m.Y H:i" }}</span>
       {% if row.chat_id in joined_ids %}
-        <a href="{% url 'messenger:chat' row.chat_id %}">Открыть чат</a>
+        <a href="{% chat_address row.chat %}">Открыть чат</a>
       {% elif row.status == 'pending' %}
         {% if not row.invite.is_active %}<small>Срок действия ссылки истёк или исчерпан лимит вступлений.</small>{% endif %}
         <form method="post">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><input type="hidden" name="action" value="cancel"><input type="hidden" name="request_id" value="{{ row.pk }}"><input type="hidden" name="revision" value="{{ row.created_at.isoformat }}"><button type="submit">Отменить заявку</button></form>
