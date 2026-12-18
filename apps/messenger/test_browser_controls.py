@@ -304,6 +304,20 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.visible("#userProfileBioSection")
         self.expect(self.page.locator("#userProfileBioSection")).to_contain_text("Видимое описание")
 
+    def test_profile_emoji_aligns_with_name_without_changing_horizontal_gap(self):
+        User.objects.filter(pk=self.owner.pk).update(emoji_status="💻")
+        for width, height in ((1360, 900), (390, 844)):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width":width, "height":height})
+                self.go(query="?profile=owner")
+                emoji = self.page.locator("#userProfileEmojiStatus")
+                self.expect(emoji).to_have_text("💻")
+                name_box = self.page.locator("#userProfileName").bounding_box()
+                emoji_box = emoji.bounding_box()
+                self.assertAlmostEqual(name_box["y"] + name_box["height"] / 2,
+                                       emoji_box["y"] + emoji_box["height"] / 2, delta=0.5)
+                self.assertAlmostEqual(emoji_box["x"] - name_box["x"] - name_box["width"], 6, delta=0.5)
+
     def test_profile_keeps_only_current_photo_and_edits_emoji_in_overlay(self):
         from apps.accounts.models import AvatarHistory
         from apps.accounts.test_avatar_history import picture
