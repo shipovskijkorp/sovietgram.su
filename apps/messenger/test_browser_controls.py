@@ -516,6 +516,13 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 self.expect(nav).to_be_visible()
                 rows = nav.locator("a")
                 self.assertEqual(rows.count(), rows.locator(":scope > svg.drawer-menu-icon").count())
+                self.expect(rows.locator("strong")).to_have_text([
+                    "Контакты", "Избранное", "Архив", "Папки чатов",
+                    "Каталог сообществ", "Мои заявки", "Создать группу", "Создать канал",
+                    "Наборы стикеров", "Мои GIF",
+                    "Мой профиль", "Настройки", "Мои жалобы", "Установить приложение",
+                ])
+                self.expect(nav.locator(".drawer-menu-divider")).to_have_count(3)
                 styles = rows.evaluate_all("""rows => rows.filter(row => row.getBoundingClientRect().width > 0).map(row => {
                     const icon = row.querySelector("svg.drawer-menu-icon");
                     const style = getComputedStyle(icon);

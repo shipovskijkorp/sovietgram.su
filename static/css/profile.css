@@ -765,6 +765,13 @@ button.profile-account-item {
   padding: 6px 0;
 }
 
+.drawer-menu-divider {
+  height: 0;
+  margin: 4px 18px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 .profile-drawer__nav--telegram a {
   min-height: 46px;
   grid-template-columns: 34px minmax(0,1fr) auto;
