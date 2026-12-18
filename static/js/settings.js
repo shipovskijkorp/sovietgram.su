@@ -38,6 +38,8 @@
     notifications: "Уведомления",
     archive: "Настройки архива",
     password: "Пароль",
+    "security-email": "Электронная почта",
+    "security-factor": "Двухфакторная аутентификация",
     blocked: "Заблокированные пользователи",
     sessions: "Активные сеансы",
     "privacy-rule": "Конфиденциальность",
@@ -52,6 +54,8 @@
     notifications: "main",
     archive: "chat",
     password: "privacy",
+    "security-email": "privacy",
+    "security-factor": "privacy",
     blocked: "privacy",
     sessions: "privacy",
     "privacy-rule": "privacy",
@@ -209,6 +213,10 @@
     menuButton.setAttribute("aria-expanded", opening ? "true" : "false");
   }
 
+  function notifySettingsScreen(screen) {
+    if (typeof CustomEvent === "function") root.dispatchEvent(new CustomEvent("settings:screen", {detail: screen}));
+  }
+
   function renderScreen(value) {
     const next = normalizeScreen(value);
     if (next !== "privacy-exceptions") {
@@ -230,6 +238,7 @@
     closeMenu();
     if (scroll) scroll.scrollTop = 0;
     if (next === "sessions") renderSessions();
+    notifySettingsScreen(next);
   }
 
   function openSettings(screen = "main", options = {}) {
@@ -247,6 +256,7 @@
   function closeSettings(options = {}) {
     closeMenu();
     root.hidden = true;
+    notifySettingsScreen(null);
     document.body.classList.remove("settings-open");
     if (options.history === "replace") clearUrlScreen("replace");
     if (options.history === "push") clearUrlScreen("push");
@@ -879,7 +889,11 @@
   });
 
   root.querySelectorAll("[data-settings-target]").forEach((control) => {
-    control.addEventListener("click", () => {
+    control.addEventListener("click", (event) => {
+      if (control.tagName === "A") {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+      }
       const next = normalizeScreen(control.dataset.settingsTarget || "main");
       renderScreen(next);
       setUrlScreen(next, "push");
@@ -962,7 +976,9 @@
   });
 
   root.querySelectorAll("[data-settings-close]").forEach((control) => {
-    control.addEventListener("click", () => closeSettings({ history: "push" }));
+    control.addEventListener("click", () => {
+      if (!root.dataset.accountSecurityBusy) closeSettings({ history: "push" });
+    });
   });
 
   root.querySelectorAll("[data-settings-close-on-follow]").forEach((control) => {
@@ -970,6 +986,7 @@
   });
 
   backButton?.addEventListener("click", () => {
+    if (root.dataset.accountSecurityBusy) return;
     const next = parentScreen[currentScreen] || "main";
     renderScreen(next);
     setUrlScreen(next, "replace");
@@ -992,7 +1009,10 @@
 
   passwordForm?.addEventListener("submit", submitPassword);
 
-  window.addEventListener("popstate", openSettingsFromUrl);
+  window.addEventListener("popstate", () => {
+    if (root.dataset.accountSecurityBusy) setUrlScreen(currentScreen, "push");
+    else openSettingsFromUrl();
+  });
   window.setInterval(() => { void syncSettingsState(); }, 15000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void syncSettingsState();
@@ -1000,6 +1020,10 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || root.hidden) return;
+    if (root.dataset.accountSecurityBusy) {
+      event.preventDefault();
+      return;
+    }
     if (menu && !menu.hidden) {
       event.preventDefault();
       closeMenu();

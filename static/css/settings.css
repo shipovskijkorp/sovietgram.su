@@ -1020,3 +1020,13 @@ a.tg-settings-danger-action {
 }
 .tg-notification-choice-row select { flex: 0 1 170px; min-width: 0; }
 .tg-notification-choice-row button { cursor: pointer; }
+
+[data-account-security-screen] [data-account-security-status][hidden] { display: none; }
+[data-account-security-screen] h2 { margin: 0 22px 8px; font-size: 15px; }
+[data-account-security-screen] .tg-settings-password-form > .tg-settings-about { padding-inline: 0; }
+[data-account-security-screen] pre { margin: 10px 22px; color: var(--settings-text); }
+[data-account-security-screen] .tg-settings-security-actions { flex-wrap: wrap; gap: 8px; }
+[data-account-security-screen] .tg-settings-security-actions .tg-settings-security-danger {
+  color: var(--settings-danger);
+  background: color-mix(in srgb, var(--settings-danger) 9%, transparent);
+}

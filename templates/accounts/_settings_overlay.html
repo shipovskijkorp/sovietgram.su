@@ -93,11 +93,11 @@
             <span class="tg-settings-row__value">Изменить</span>
           </button>
 
-          <a class="tg-settings-row tg-settings-row--plain" href="{% url 'accounts:two_factor' %}" data-account-security-open="factor">
+          <a class="tg-settings-row tg-settings-row--plain" href="{% url 'accounts:two_factor' %}" data-settings-target="security-factor">
             <span class="tg-settings-row__label">Двухфакторная аутентификация</span>
             <span class="tg-settings-row__value" data-account-security-factor-label>{% if request.user.two_factor_enabled %}Включена{% else %}Выключена{% endif %}</span>
           </a>
-          <a class="tg-settings-row tg-settings-row--plain" href="{% url 'accounts:email_change' %}" data-account-security-open="email">
+          <a class="tg-settings-row tg-settings-row--plain" href="{% url 'accounts:email_change' %}" data-settings-target="security-email">
             <span class="tg-settings-row__label">Электронная почта</span>
             <span class="tg-settings-row__value">{% if request.user.email_verified_at %}Изменить{% else %}Подтвердить{% endif %}</span>
           </a>
@@ -434,6 +434,22 @@
               <span class="tg-settings-switch__track"><span></span></span>
             </span>
           </label>
+        </div>
+      </section>
+
+      <section class="tg-settings-screen" data-settings-screen="security-factor"
+               data-account-security-screen="factor" data-endpoint="{% url 'accounts:two_factor' %}" hidden>
+        <div class="tg-settings-subsection">
+          <p class="tg-settings-about" data-account-security-status role="status" hidden></p>
+          <div data-account-security-body></div>
+        </div>
+      </section>
+
+      <section class="tg-settings-screen" data-settings-screen="security-email"
+               data-account-security-screen="email" data-endpoint="{% url 'accounts:email_change' %}" hidden>
+        <div class="tg-settings-subsection">
+          <p class="tg-settings-about" data-account-security-status role="status" hidden></p>
+          <div data-account-security-body></div>
         </div>
       </section>
 
