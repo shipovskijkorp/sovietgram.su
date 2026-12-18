@@ -266,6 +266,44 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 self.click("#communityProfileClose")
                 self.hidden("#communityProfile")
 
+    def test_profile_bio_grows_shrinks_and_only_shows_when_filled(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.go(query="?profile=owner")
+        self.visible("#userProfileOverlay")
+        self.hidden("#userProfileBioSection")
+        self.click("#userProfileEdit")
+        bio = self.page.locator("#userProfileBioInput")
+        self.expect(bio).to_be_visible()
+        self.expect(bio).to_have_value("")
+        bio.fill("aaa")
+        compact = bio.bounding_box()["height"]
+        self.assertLess(compact, 40)
+        bio.fill("a" * 160)
+        expanded = bio.bounding_box()["height"]
+        self.assertGreater(expanded, compact)
+        self.assertTrue(bio.evaluate("input => input.scrollHeight <= input.clientHeight + 1"))
+        bio.fill("aaa")
+        self.assertAlmostEqual(bio.bounding_box()["height"], compact, delta=1)
+        self.click("#userProfileEditBack")
+        self.expect(self.page.locator("#userProfileBioSection")).to_contain_text("aaa")
+        self.click("#userProfileEdit")
+        bio.fill("")
+        self.click("#userProfileEditBack")
+        self.hidden("#userProfileBioInput")
+        self.visible("#userProfileEdit")
+        self.hidden("#userProfileBioSection")
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.bio, "")
+
+        self.go(query="?profile=peer")
+        self.visible("#userProfileOverlay")
+        self.hidden("#userProfileBioSection")
+        self.hidden("#userProfileBioInput")
+        User.objects.filter(pk=self.peer.pk).update(bio="Видимое описание")
+        self.go(query="?profile=peer")
+        self.visible("#userProfileBioSection")
+        self.expect(self.page.locator("#userProfileBioSection")).to_contain_text("Видимое описание")
+
     def test_profile_keeps_only_current_photo_and_edits_emoji_in_overlay(self):
         from apps.accounts.models import AvatarHistory
         from apps.accounts.test_avatar_history import picture

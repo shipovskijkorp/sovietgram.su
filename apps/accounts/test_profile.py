@@ -132,6 +132,14 @@ class ProfileTests(TestCase):
         self.assertContains(response, "Публичное описание")
         self.assertNotContains(response, self.user.email)
 
+    def test_blank_bio_is_hidden_in_public_html_and_ajax(self):
+        User.objects.filter(pk=self.user.pk).update(bio="  \n ")
+        url = reverse("accounts:public_profile", args=[self.user.username])
+        self.assertNotContains(self.client.get(url), "О себе")
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()["bio"], "")
+        self.assertContains(self.client.get(reverse("accounts:profile")), "О себе")
+
     def test_authenticated_public_profile_opens_in_messenger_overlay(self):
         self.client.force_login(self.user)
         other = User.objects.create_user(

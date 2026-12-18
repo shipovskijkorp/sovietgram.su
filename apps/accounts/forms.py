@@ -203,7 +203,8 @@ class ProfileForm(forms.ModelForm):
         max_length=160,
         widget=forms.Textarea(
             attrs={
-                "rows": 3,
+                "rows": 1,
+                "class": "profile-bio-input",
                 "maxlength": 160,
                 "placeholder": "Несколько слов о себе",
             }

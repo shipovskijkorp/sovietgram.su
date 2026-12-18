@@ -893,7 +893,7 @@ def public_profile(request, username):
                 "id": profile_user.pk,
                 "display_name": profile_user.display_name,
                 "username": profile_user.username,
-                "bio": profile_user.bio if bio_visible else "",
+                "bio": profile_user.bio.strip() if bio_visible else "",
                 "status": status,
                 # Send UTC-aware timestamps to the browser for local formatting.
                 # A hidden presence setting must never disclose exact timestamps.
@@ -1011,11 +1011,8 @@ def public_profile(request, username):
                 viewer,
                 "profile_photo",
             ),
-            "profile_bio_visible": privacy_allows(
-                profile_user,
-                viewer,
-                "bio",
-            ),
+            "profile_bio": profile_user.bio.strip()
+            if privacy_allows(profile_user, viewer, "bio") else "",
             "profile_messages_allowed": privacy_allows(
                 profile_user,
                 viewer,

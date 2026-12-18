@@ -67,10 +67,10 @@
       <button class="public-profile-copy" type="button" data-copy-profile data-profile-url="{% url 'accounts:public_profile' profile_user.username %}">Скопировать ссылку</button>
     </div>
 
-    {% if profile_user.bio and profile_bio_visible %}
+    {% if profile_bio %}
       <section class="public-profile-section">
         <span class="public-profile-label">О себе</span>
-        <p>{{ profile_user.bio|linebreaksbr }}</p>
+        <p>{{ profile_bio|linebreaksbr }}</p>
       </section>
     {% endif %}
 

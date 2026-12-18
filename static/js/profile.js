@@ -61,13 +61,38 @@ if (avatarInput && avatarPreviewImage) {
   });
 }
 
+// Keep growing and shrinking on browsers without native textarea autosizing.
+const nativeBioSizing = window.CSS?.supports?.("field-sizing", "content");
+function resizeProfileBio(input) {
+  if (nativeBioSizing || !input?.offsetWidth) return;
+  input.style.height = "auto";
+  input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
+}
+
+function observeProfileBioWidth(input) {
+  if (nativeBioSizing || !input) return;
+  if (!window.ResizeObserver) {
+    window.addEventListener?.("resize", () => resizeProfileBio(input));
+    return;
+  }
+  let previousWidth;
+  new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width === previousWidth) return;
+    previousWidth = width;
+    resizeProfileBio(input);
+  }).observe(input);
+}
+
 const bioInput = document.getElementById("id_bio");
 const bioCounter = document.getElementById("bioCounter");
 if (bioInput && bioCounter) {
   const updateBioCounter = () => {
     bioCounter.textContent = String(bioInput.value.length);
+    resizeProfileBio(bioInput);
   };
   bioInput.addEventListener("input", updateBioCounter);
+  observeProfileBioWidth(bioInput);
   updateBioCounter();
 }
 
@@ -328,6 +353,7 @@ function setUserProfileMode(mode) {
   const editing = mode === "edit";
   if (userProfileView) userProfileView.hidden = editing;
   if (userProfileEditForm) userProfileEditForm.hidden = !editing;
+  if (editing) resizeProfileBio(userProfileBioInput);
 }
 
 function stopProfileRefresh() {
@@ -937,7 +963,10 @@ function fillUserProfileEdit() {
   if (userProfileFirstNameInput) userProfileFirstNameInput.value = openedProfile.first_name || "";
   if (userProfileUsernameInput) userProfileUsernameInput.value = openedProfile.username || "";
   if (userProfileBirthdayInput) userProfileBirthdayInput.value = openedProfile.birthday || "";
-  if (userProfileBioInput) userProfileBioInput.value = openedProfile.bio || "";
+  if (userProfileBioInput) {
+    userProfileBioInput.value = openedProfile.bio || "";
+    resizeProfileBio(userProfileBioInput);
+  }
   if (userProfileBioCount) userProfileBioCount.textContent = String((openedProfile.bio || "").length);
   if (userProfileNameChoice) {
     userProfileNameChoice.textContent = openedProfile.first_name || openedProfile.display_name || "Не указано";
@@ -1294,7 +1323,9 @@ userProfileChannelPicker?.addEventListener("click", (event) => {
   if (event.target === userProfileChannelPicker) closeProfileChannelPicker();
 });
 
+observeProfileBioWidth(userProfileBioInput);
 userProfileBioInput?.addEventListener("input", () => {
+  resizeProfileBio(userProfileBioInput);
   if (userProfileBioCount) {
     userProfileBioCount.textContent = String(userProfileBioInput.value.length);
   }

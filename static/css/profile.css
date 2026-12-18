@@ -337,6 +337,7 @@
 }
 .profile-field input { min-height: 43px; }
 .profile-field textarea { min-height: 90px; resize: vertical; line-height: 1.45; }
+.profile-field textarea.profile-bio-input { min-height: 42px; }
 .profile-field input:focus,
 .profile-field textarea:focus,
 .password-form input:focus {
@@ -1520,8 +1521,7 @@ button.tg-profile-account {
 .tg-profile-edit__bio-section textarea {
   min-width: 0;
   max-width: 100%;
-  min-height: 72px;
-  resize: none;
+  min-height: 24px;
   overflow-wrap: anywhere;
   word-break: break-word;
   line-height: 20px;
@@ -1539,6 +1539,15 @@ button.tg-profile-account {
   font: inherit;
   font-size: 14px;
 }
+
+textarea.profile-bio-input {
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.tg-profile-edit__bio-section textarea.profile-bio-input { line-height: 20px; }
 
 .tg-profile-edit__bio-section textarea:focus,
 .tg-profile-edit__row input:focus {
