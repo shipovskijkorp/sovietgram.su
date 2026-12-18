@@ -213,6 +213,8 @@ def _clean_public_username(chat, raw):
         )
     if unavailable(username):
         raise forms.ValidationError("Этот адрес недоступен.")
+    if Chat.objects.filter(type=chat.type, private_address=username.casefold()).exclude(pk=chat.pk).exists():
+        raise forms.ValidationError("Этот адрес уже занят другим чатом.")
     if Chat.objects.filter(username__iexact=username).exclude(pk=chat.pk).exists():
         raise forms.ValidationError("Этот адрес уже занят другим чатом.")
     if User.objects.filter(username__iexact=username).exists():

@@ -4,8 +4,9 @@ import unicodedata
 from uuid import uuid4
 
 from django.conf import settings
-from django.db import models
+from django.db import models, router, transaction
 from django.utils import timezone
+from django.utils.text import slugify
 
 
 def message_attachment_path(instance, filename):
@@ -86,6 +87,7 @@ class Chat(models.Model):
     direct_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
     title = models.CharField(max_length=120, blank=True, default="")
     username = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    private_address = models.CharField(max_length=64, null=True, blank=True, editable=False)
     description = models.TextField(max_length=500, blank=True, default="")
     directory_search_key = models.TextField(blank=True, default="", editable=False)
     avatar = models.ImageField(upload_to=chat_avatar_path, blank=True)
@@ -111,6 +113,7 @@ class Chat(models.Model):
     class Meta:
         ordering = ("-updated_at", "-id")
         constraints = [
+            models.UniqueConstraint(fields=("type", "private_address"), name="sg_unique_private_chat_address"),
             models.CheckConstraint(condition=models.Q(platform_public_restricted=False) | models.Q(username__isnull=True), name="sg_chat_public_restriction"),
         ]
 
@@ -120,7 +123,29 @@ class Chat(models.Model):
             self.directory_search_key = community_search_key(self.title, self.username, self.description)
             if fields is not None:
                 kwargs["update_fields"] = set(fields) | {"directory_search_key"}
-        super().save(*args, **kwargs)
+        if (self.type in {self.Type.GROUP, self.Type.CHANNEL} and not self.username
+                and not self.private_address and (fields is None or {"type", "username"}.intersection(fields))):
+            from apps.accounts.identity import lock_identity_namespace
+
+            using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+            with transaction.atomic(using=using):
+                lock_identity_namespace(using=using)
+                self.private_address = self._allocate_private_address(using)
+                if fields is not None:
+                    kwargs["update_fields"] = set(kwargs["update_fields"]) | {"private_address"}
+                kwargs["using"] = using
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
+    def _allocate_private_address(self, using):
+        candidate = "" if self.platform_public_restricted else slugify(self.title.casefold(), allow_unicode=True)[:64].rstrip("-_")
+        queryset = type(self).objects.using(using).filter(type=self.type).exclude(pk=self.pk)
+        while not candidate or queryset.filter(
+            models.Q(private_address=candidate) | models.Q(username__iexact=candidate),
+        ).exists():
+            # Alternate complete ID, not a suffix or a public handle.
+            candidate = uuid4().hex
+        return candidate
 
     def __str__(self):
         return f"Chat {self.pk}"

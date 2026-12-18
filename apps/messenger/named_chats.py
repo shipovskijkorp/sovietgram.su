@@ -1,8 +1,9 @@
 """Resolve a public address without granting membership or changing a chat."""
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
@@ -94,11 +95,13 @@ def community_address(request, address, chat_type):
         raise Http404
     chats = Chat.objects.filter(type=chat_type)
     if "~" in address:
-        label, _, id_text = address.partition("~")
-        chat_id = _positive_id(id_text)
-        if not label or not chat_id:
+        raise Http404
+    try:
+        chat = _lookup_address(chats.filter(platform_public_restricted=False), address)
+    except Http404:
+        chat = chats.filter(Q(username__isnull=True) | Q(username=""), private_address=address.casefold()).first()
+        if chat is None:
             raise Http404
-        chat = get_object_or_404(chats, pk=chat_id)
         if _platform_mode(request):
             return display_chat(request, chat_id=chat.pk)
         if is_banned(chat, request.user.pk) or not ChatParticipant.objects.filter(
@@ -106,7 +109,6 @@ def community_address(request, address, chat_type):
         ).exists():
             raise Http404
         return display_chat(request, chat_id=chat.pk)
-    chat = _lookup_address(chats.filter(platform_public_restricted=False), address)
     if _platform_mode(request):
         return display_chat(request, chat_id=chat.pk)
     if is_banned(chat, request.user.pk):

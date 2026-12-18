@@ -215,7 +215,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
 
     def test_private_group_and_saved_messages_use_canonical_addresses(self):
         self.go()
-        path = f"/group/ui-test-group~{self.group.pk}"
+        path = "/group/ui-test-group"
         private_row = self.page.locator(f"[data-chat-row][data-chat-id='{self.group.pk}']")
         self.expect(private_row).to_have_attribute("href", path)
         private_row.click()

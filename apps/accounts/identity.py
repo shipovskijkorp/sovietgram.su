@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db import connection
+from django.db import DEFAULT_DB_ALIAS, connections
 from django.utils import timezone
 
 from .models import AccountIdentityReservation
@@ -20,13 +20,14 @@ def normalize(value):
     return unicodedata.normalize("NFKC", value or "").strip().casefold()
 
 
-def lock_identity_namespace():
+def lock_identity_namespace(*, using=DEFAULT_DB_ALIAS):
     """Serialize claims spanning users, communities, and temporary aliases.
 
     In a PostgreSQL write transaction acquire this lock before user or chat
     row locks. SQLite serializes writes itself. Ordinary login and reads
     do not need this lock.
     """
+    connection = connections[using]
     if connection.vendor == "postgresql":
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [0x5347, 0x4944])

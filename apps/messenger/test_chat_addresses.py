@@ -90,9 +90,10 @@ class ChatAddressTests(TestCase):
 
     def test_internal_group_links_are_readable_but_member_only(self):
         path = chat_url(self.private, self.owner)
-        self.assertEqual(unquote(path), f"/group/закрытая-группа~{self.private.pk}")
+        self.assertEqual(unquote(path), "/group/закрытая-группа")
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(path), "Закрытая группа")
+        self.assertEqual(self.client.get(f"{path}~{self.private.pk}").status_code, 404)
         self.assertContains(self.client.get(f"/chat/{self.private.pk}/"), f'data-chat-url="{path}"')
         Chat.objects.filter(pk=self.private.pk).update(title="Новое название")
         self.assertContains(self.client.get(path), "Новое название")
@@ -100,6 +101,29 @@ class ChatAddressTests(TestCase):
         self.client.force_login(self.stranger)
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertFalse(ChatParticipant.objects.filter(chat=self.private, user=self.stranger).exists())
+
+    def test_duplicate_titles_and_public_handles_keep_distinct_clean_addresses(self):
+        same_title = Chat.objects.create(type=Chat.Type.GROUP, title=self.private.title)
+        reserved = Chat.objects.create(type=Chat.Type.GROUP, title=self.group.username)
+        self.client.force_login(self.owner)
+        for group in (same_title, reserved):
+            ChatParticipant.objects.create(chat=group, user=self.owner, role="owner")
+            path = chat_url(group, self.owner)
+            self.assertNotIn("~", path)
+            self.assertNotIn(path, {chat_url(self.group, self.owner), chat_url(self.private, self.owner)})
+            self.assertContains(self.client.get(path), f'data-chat-id="{group.pk}"')
+        response = self.client.post(reverse("messenger:create_community"), {
+            "type": Chat.Type.GROUP, "title": "Новая группа", "username": "closed_group",
+            "members": self.peer.username, "visibility": "public",
+        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(response.json()["redirect_url"], "/group/closed_group")
+        Chat.objects.create(type=Chat.Type.GROUP, title="PrivateHandle")
+        blocked = self.client.post(reverse("messenger:create_community"), {
+            "type": Chat.Type.GROUP, "title": "Ещё группа", "username": "privatehandle",
+            "members": self.peer.username, "visibility": "public",
+        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(blocked.status_code, 400)
 
     def test_self_address_opens_only_own_saved_messages_and_keeps_old_link(self):
         self.client.force_login(self.peer)

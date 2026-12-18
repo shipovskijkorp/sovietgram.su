@@ -1,6 +1,5 @@
 """User-facing chat links; numeric routes remain stable for API and legacy URLs."""
 from django.urls import reverse
-from django.utils.text import slugify
 
 from .models import Chat
 
@@ -24,8 +23,6 @@ def chat_url(chat, viewer=None, *, peer=None):
         route = "messenger:group_address" if chat.type == Chat.Type.GROUP else "messenger:channel_address"
         if chat.username and not chat.platform_public_restricted:
             return reverse(route, args=[chat.username])
-        # Tilde is never allowed in a public @ID. Keep name-less communities
-        # addressable without making their internal links public or joinable.
-        label = slugify(chat.title or "", allow_unicode=True)[:40].rstrip("-_") if not chat.platform_public_restricted else ""
-        return reverse(route, args=[f"{label or chat.type}~{chat.pk}"])
+        if chat.private_address:
+            return reverse(route, args=[chat.private_address])
     return reverse("messenger:chat", args=[chat.pk])

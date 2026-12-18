@@ -322,6 +322,8 @@ def community_action(request, pk):
     reason = post_reason(request)
     if reason is None:
         return HttpResponseBadRequest("Укажите причину и проверьте аккаунт.")
+    if request.POST.get("action") == "restrict_public":
+        lock_identity_namespace()
     actor = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk)
     check_locked_actor(request, actor, "communities")
     target = get_object_or_404(Chat.objects.select_for_update(), pk=pk, type__in=COLLECTIVES)

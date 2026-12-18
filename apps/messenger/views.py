@@ -1544,8 +1544,7 @@ def create_community(request):
     if request.method != "POST":
         return redirect(f"{reverse('messenger:home')}?create={initial_type}")
 
-    if (request.POST.get("username") or "").strip().lstrip("@"):
-        lock_identity_namespace()
+    lock_identity_namespace()
     form = CommunityForm(request.POST, request.FILES)
     if not form.is_valid():
         if _wants_json(request):

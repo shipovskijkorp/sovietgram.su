@@ -396,6 +396,8 @@ class CommunityForm(forms.Form):
         User = get_user_model()
         if unavailable(username):
             raise forms.ValidationError("Этот адрес недоступен.")
+        if Chat.objects.filter(type=self.cleaned_data.get("type"), private_address=username.casefold()).exists():
+            raise forms.ValidationError("Этот адрес уже занят другим чатом.")
         if Chat.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("Этот адрес уже занят другим чатом.")
         if User.objects.filter(username__iexact=username).exists():
