@@ -897,8 +897,12 @@ def public_profile(request, username):
                 user=profile_user, is_hidden=False, chat__type=Chat.Type.GROUP,
             ).values("chat_id")
             common_groups = [
-                {"id": membership.chat_id, "title": membership.chat.title,
-                 "url": chat_url(membership.chat, viewer)}
+                {
+                    "id": membership.chat_id,
+                    "title": membership.chat.title,
+                    "url": chat_url(membership.chat, viewer),
+                    "avatar_url": membership.chat.avatar.url if membership.chat.avatar else "",
+                }
                 for membership in ChatParticipant.objects.filter(
                     user=viewer, is_hidden=False, chat_id__in=peer_groups,
                 ).select_related("chat").order_by("chat__title", "chat_id")

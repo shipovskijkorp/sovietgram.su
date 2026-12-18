@@ -319,8 +319,10 @@ class PrivacySettingsTests(TestCase):
     def test_foreign_profile_actions_and_common_groups(self):
         direct = get_or_create_direct_chat(self.alice, self.bob)
         ChatParticipant.objects.filter(chat=direct, user=self.alice).update(is_muted=True)
-        group = Chat.objects.create(type=Chat.Type.GROUP, title="Общая группа")
-        private_group = Chat.objects.create(type=Chat.Type.GROUP, title="Чужая группа")
+        group = Chat.objects.create(type=Chat.Type.GROUP, title="Общая группа",
+                                    avatar="chat_avatars/shared.png")
+        private_group = Chat.objects.create(type=Chat.Type.GROUP, title="Чужая группа",
+                                            avatar="chat_avatars/not-shared.png")
         for chat, user in [(group, self.alice), (group, self.bob), (private_group, self.bob)]:
             ChatParticipant.objects.create(chat=chat, user=user)
         self.client.force_login(self.alice)
@@ -331,6 +333,8 @@ class PrivacySettingsTests(TestCase):
         self.assertEqual(profile["direct_chat"]["id"], direct.pk)
         self.assertTrue(profile["direct_chat"]["is_muted"])
         self.assertEqual([g["id"] for g in profile["common_groups"]], [group.pk])
+        self.assertEqual(profile["common_groups"][0]["avatar_url"], group.avatar.url)
+        self.assertNotIn(private_group.avatar.url, str(profile["common_groups"]))
         self.assertTrue(profile["report_url"])
         self.assertFalse(profile["blocked_by_me"])
         UserBlock.objects.create(blocker=self.bob, blocked=self.alice)

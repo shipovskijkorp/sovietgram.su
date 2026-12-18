@@ -828,7 +828,24 @@ function renderPeerProfileActions(profile) {
       for (const group of groups) {
         const link = document.createElement("a");
         link.href = group.url;
-        link.textContent = group.title || "Группа";
+        const title = document.createElement("span");
+        title.textContent = group.title?.trim() || "Группа";
+        const avatar = document.createElement("span");
+        avatar.className = "tg-peer-group-avatar";
+        avatar.setAttribute("aria-hidden", "true");
+        const fallback = () => {
+          avatar.textContent = Array.from(title.textContent).slice(0, 2).join("").toUpperCase();
+        };
+        if (group.avatar_url) {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.addEventListener("error", fallback, {once: true});
+          image.src = group.avatar_url;
+          avatar.appendChild(image);
+        } else {
+          fallback();
+        }
+        link.append(avatar, title);
         e.CommonGroupsList.appendChild(link);
       }
     }

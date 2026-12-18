@@ -2377,9 +2377,16 @@ body:not([data-theme="dark"]) .tg-profile__view.is-foreign {
 .tg-peer-chevron { margin-left: auto; color: var(--muted); font-size: 22px; }
 .tg-peer-groups[open] .tg-peer-chevron { transform: rotate(90deg); }
 .tg-peer-group-list a {
-  display: block; color: var(--ink); padding: 10px 18px 10px 56px;
-  font-size: 13px; overflow-wrap: anywhere; text-decoration: none;
+  display: flex; align-items: center; gap: 12px; color: var(--ink);
+  padding: 7px 18px; font-size: 13px; overflow-wrap: anywhere; text-decoration: none;
 }
+.tg-peer-group-avatar {
+  display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px;
+  border-radius: 50%; overflow: hidden; background: var(--peer-tile);
+  color: var(--peer-accent); font-size: 10px; font-weight: 700;
+}
+.tg-peer-group-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.tg-peer-group-avatar + span { min-width: 0; }
 .tg-peer-group-list a:hover { background: var(--peer-tile); }
 .tg-profile__view.is-foreign .is-danger { color: var(--peer-danger); }
 .tg-profile__view.is-foreign button:focus-visible,

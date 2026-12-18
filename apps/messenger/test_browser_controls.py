@@ -2299,6 +2299,31 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.page.reload(wait_until="domcontentloaded")
         self.expect(self.page.locator(".message-reply-quote")).to_have_text("direct")
 
+    def test_common_group_avatars_and_fallbacks(self):
+        from apps.accounts.test_avatar_history import picture
+
+        storage = self.enterContext(TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=storage))
+        self.group.avatar.save("shared-avatar.png", picture("shared-avatar.png", "blue"), save=True)
+        other = Chat.objects.create(type=Chat.Type.GROUP, title="Без фото")
+        for user in (self.owner, self.peer):
+            ChatParticipant.objects.create(chat=other, user=user)
+        for width, height in ((1360, 900), (390, 844)):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": height})
+                self.go(query="?profile=peer")
+                self.click("#userProfileCommonGroups summary")
+                groups = self.page.locator("#userProfileCommonGroupsList")
+                photo = groups.get_by_role("link", name="UI test group", exact=True)
+                image = photo.locator("img")
+                self.expect(image).to_have_attribute("src", self.group.avatar.url)
+                self.page.wait_for_function(
+                    '() => document.querySelector("#userProfileCommonGroupsList img")?.naturalWidth > 0'
+                )
+                fallback = groups.get_by_role("link", name="Без фото", exact=True)
+                self.expect(fallback.locator(".tg-peer-group-avatar")).to_have_text("БЕ")
+                self.expect(fallback.locator("img")).to_have_count(0)
+
     def test_foreign_profile_controls(self):
         self.go(query="?profile=peer")
         self.visible("#userProfileOverlay")
@@ -2308,7 +2333,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.visible("#userProfileCommonGroups")
         self.expect(self.page.locator("#userProfileCommonGroupsLabel")).to_have_text("1 общая группа")
         self.click("#userProfileCommonGroups summary")
-        self.expect(self.page.locator("#userProfileCommonGroupsList a")).to_have_text("UI test group")
+        self.expect(self.page.locator("#userProfileCommonGroupsList").get_by_role("link", name="UI test group", exact=True)).to_be_visible()
         self.click("#userProfileContact")
         self.expect(self.page.locator("#userProfileContactLabel")).to_have_text("Отменить заявку")
         self.click("#userProfileMute")
