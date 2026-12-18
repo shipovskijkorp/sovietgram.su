@@ -16,6 +16,7 @@ from PIL import Image
 from apps.accounts.models import User, UserBlock
 from apps.accounts.privacy import set_privacy_rule
 
+from .chat_links import chat_url
 from .models import (
     Chat,
     ChatAdminLog,
@@ -99,7 +100,7 @@ class ChatFeatureTests(TestCase):
         self.assertContains(preview, group.title)
 
         joined = self.client.post(url)
-        self.assertRedirects(joined, reverse("messenger:chat", args=[group.pk]))
+        self.assertRedirects(joined, chat_url(group, self.alice))
         membership.refresh_from_db()
         invite.refresh_from_db()
         self.assertFalse(membership.is_hidden)
@@ -568,7 +569,7 @@ class ChatFeatureTests(TestCase):
         payload = response.json()
         self.assertTrue(payload["ok"])
         group = Chat.objects.get(title="Группа из виджета")
-        self.assertEqual(payload["redirect_url"], reverse("messenger:chat", args=[group.pk]))
+        self.assertEqual(payload["redirect_url"], chat_url(group, self.alice))
         self.assertTrue(group.memberships.filter(user=self.bob).exists())
 
     def test_private_channel_does_not_require_public_username(self):
@@ -620,7 +621,7 @@ class ChatFeatureTests(TestCase):
             },
         )
         group = Chat.objects.get(type=Chat.Type.GROUP)
-        self.assertRedirects(response, reverse("messenger:chat", args=[group.pk]))
+        self.assertRedirects(response, chat_url(group, self.alice))
         self.assertEqual(group.title, "Совет разработчиков")
         self.assertEqual(group.memberships.count(), 3)
         self.assertEqual(
@@ -2101,7 +2102,7 @@ class ChatFeatureTests(TestCase):
         )
         self.assertRedirects(
             joined,
-            reverse("messenger:chat", args=[group.pk]),
+            chat_url(group, self.charlie),
             fetch_redirect_response=False,
         )
         self.assertTrue(

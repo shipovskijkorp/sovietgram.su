@@ -1528,7 +1528,10 @@ def calls(request):
 @login_required
 def saved_messages(request):
     chat = get_or_create_direct_chat(request.user, request.user)
-    return redirect(chat_url(chat, request.user))
+    url = chat_url(chat, request.user)
+    if request.GET:
+        url += "?" + request.GET.urlencode()
+    return redirect(url)
 
 
 @login_required

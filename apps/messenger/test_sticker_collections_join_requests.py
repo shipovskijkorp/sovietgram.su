@@ -10,6 +10,7 @@ from django.utils import timezone
 from PIL import Image
 
 from apps.accounts.models import User
+from .chat_links import chat_url
 from .models import Chat, ChatAdminLog, ChatInviteLink, ChatJoinRequest, ChatParticipant, Message, Sticker, StickerPack
 from .services import get_or_create_direct_chat
 from .stickers import normalize_image
@@ -115,7 +116,7 @@ class JoinRequestTests(TestCase):
         self.invite_url = reverse("messenger:join_invite", args=[self.invite.token])
         self.mine_url = reverse("messenger:my_join_requests")
         self.action_url = reverse("messenger:community_join_request_action", args=[self.chat.pk])
-        self.chat_url = reverse("messenger:chat", args=[self.chat.pk])
+        self.chat_url = chat_url(self.chat, self.alice)
         self.settings_url = reverse("messenger:community_settings", args=[self.chat.pk])
 
     def apply(self, client=None, user=None):

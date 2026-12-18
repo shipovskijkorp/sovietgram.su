@@ -2,7 +2,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
@@ -13,6 +13,7 @@ from .chat_links import direct_key
 from .community_permissions import is_banned
 from .models import Chat, ChatParticipant
 from .platform_community import MODE_PARAM, scoped_view
+from .services import get_or_create_direct_chat
 from .views import chat_detail
 
 display_chat = scoped_view(chat_detail, "chat")
@@ -68,7 +69,8 @@ def direct_address(request, address):
             ).values_list("chat_id", flat=True).first()
             if shared_chat is not None:
                 return display_chat(request, chat_id=shared_chat)
-        return redirect("messenger:saved_messages")
+        saved = get_or_create_direct_chat(viewer, viewer)
+        return display_chat(request, chat_id=saved.pk)
     existing = ChatParticipant.objects.filter(
         user=viewer, is_hidden=False, chat__type=Chat.Type.PRIVATE,
         chat__direct_key=direct_key(viewer.pk, target.pk), chat__participants=target,
@@ -90,9 +92,21 @@ def direct_address(request, address):
 def community_address(request, address, chat_type):
     if not 0 < len(address) <= 64:
         raise Http404
-    chat = _lookup_address(
-        Chat.objects.filter(type=chat_type, platform_public_restricted=False), address,
-    )
+    chats = Chat.objects.filter(type=chat_type)
+    if "~" in address:
+        label, _, id_text = address.partition("~")
+        chat_id = _positive_id(id_text)
+        if not label or not chat_id:
+            raise Http404
+        chat = get_object_or_404(chats, pk=chat_id)
+        if _platform_mode(request):
+            return display_chat(request, chat_id=chat.pk)
+        if is_banned(chat, request.user.pk) or not ChatParticipant.objects.filter(
+            chat=chat, user=request.user, is_hidden=False,
+        ).exists():
+            raise Http404
+        return display_chat(request, chat_id=chat.pk)
+    chat = _lookup_address(chats.filter(platform_public_restricted=False), address)
     if _platform_mode(request):
         return display_chat(request, chat_id=chat.pk)
     if is_banned(chat, request.user.pk):

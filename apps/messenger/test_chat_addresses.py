@@ -1,4 +1,4 @@
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import pyotp
 from django.test import Client, TestCase, override_settings
@@ -40,7 +40,7 @@ class ChatAddressTests(TestCase):
                 self.assertContains(home, f'href="{path}"')
                 self.assertContains(self.client.get(path), f'data-chat-url="{path}"')
         self.assertContains(self.client.get("/group/10A_2_shcola"), "Школьная группа")
-        self.assertContains(home, f'href="/chat/{self.private.pk}/"')
+        self.assertContains(home, f'href="{chat_url(self.private, self.owner)}"')
         self.assertContains(self.client.get(reverse("messenger:chat", args=[self.direct.pk]),
                                           {"message": self.private_line.pk}), "Личное сообщение")
         result = self.client.get(reverse("messenger:global_search"), {"q": "Личное сообщение"}).json()
@@ -87,6 +87,33 @@ class ChatAddressTests(TestCase):
         })
         self.assertRedirects(join, f"/channel/steam_free?message={self.channel_line.pk}#message-{self.channel_line.pk}")
         self.assertContains(self.client.get("/channel/steam_free"), "Пост канала")
+
+    def test_internal_group_links_are_readable_but_member_only(self):
+        path = chat_url(self.private, self.owner)
+        self.assertEqual(unquote(path), f"/group/закрытая-группа~{self.private.pk}")
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(path), "Закрытая группа")
+        self.assertContains(self.client.get(f"/chat/{self.private.pk}/"), f'data-chat-url="{path}"')
+        Chat.objects.filter(pk=self.private.pk).update(title="Новое название")
+        self.assertContains(self.client.get(path), "Новое название")
+        self.assertEqual(self.client.get(path.replace("/group/", "/channel/")).status_code, 404)
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertFalse(ChatParticipant.objects.filter(chat=self.private, user=self.stranger).exists())
+
+    def test_self_address_opens_only_own_saved_messages_and_keeps_old_link(self):
+        self.client.force_login(self.peer)
+        address = f"/chat/{self.peer.username}"
+        response = self.client.get(address)
+        self.assertContains(response, f'data-chat-url="{address}"')
+        saved = Chat.objects.get(direct_key=f"self:{self.peer.pk}")
+        note = Message.objects.create(chat=saved, sender=self.peer, text="Заметка только для себя")
+        focused = f"{address}?message={note.pk}"
+        self.assertContains(self.client.get(focused), note.text)
+        self.assertRedirects(self.client.get(reverse("messenger:saved_messages"), {"message": note.pk}), focused)
+        self.assertContains(self.client.get(f"/chat/{saved.pk}/"), f'data-chat-url="{address}"')
+        self.client.force_login(self.owner)
+        self.assertNotContains(self.client.get(focused), note.text)
 
     def test_numeric_username_does_not_shadow_the_old_numeric_route(self):
         digits = str(self.direct.pk)

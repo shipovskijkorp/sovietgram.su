@@ -213,6 +213,25 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.expect(self.page).to_have_url(self.live_server_url + "/chat/peer" + suffix)
         self.expect(self.page.locator("#messageFlow").get_by_text("Browser direct test", exact=True)).to_be_visible()
 
+    def test_private_group_and_saved_messages_use_canonical_addresses(self):
+        self.go()
+        path = f"/group/ui-test-group~{self.group.pk}"
+        private_row = self.page.locator(f"[data-chat-row][data-chat-id='{self.group.pk}']")
+        self.expect(private_row).to_have_attribute("href", path)
+        private_row.click()
+        self.expect(self.page).to_have_url(self.live_server_url + path)
+        self.expect(self.page.locator("#messageFlow").get_by_text("Browser control test")).to_be_visible()
+
+        self.click("#profileMenuButton")
+        saved_link = self.page.locator("#profileMenu").get_by_role("link", name="Избранное", exact=True)
+        self.expect(saved_link).to_have_attribute("href", "/chat/owner")
+        saved_link.click()
+        self.expect(self.page).to_have_url(self.live_server_url + "/chat/owner")
+        self.visible("#messageInput")
+        self.page.reload(wait_until="domcontentloaded")
+        self.expect(self.page).to_have_url(self.live_server_url + "/chat/owner")
+        self.visible("#messageInput")
+
     def test_group_and_channel_management_every_section(self):
         for chat in (self.group, self.channel):
             with self.subTest(chat_type=chat.type):
@@ -2303,6 +2322,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
 
     def test_chat_header_menu_report_overlay_aligns_and_keeps_draft(self):
         from apps.administration.models import PlatformReport
+        from .chat_links import chat_url
 
         for width, height in ((1360, 900), (390, 844)):
             self.page.set_viewport_size({"width": width, "height": height})
@@ -2314,10 +2334,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 with self.subTest(width=width, chat=chat.type):
                     path = reverse("messenger:chat", args=[chat.pk])
                     self.page.goto(self.live_server_url + path, wait_until="domcontentloaded")
-                    current_url = self.live_server_url + (
-                        reverse("messenger:direct_address", args=[self.peer.username])
-                        if chat.type == Chat.Type.PRIVATE else path
-                    )
+                    current_url = self.live_server_url + chat_url(chat, self.owner)
                     self.expect(self.page).to_have_url(current_url)
                     draft = self.page.locator("#messageInput")
                     draft.fill("Stay in this chat")
