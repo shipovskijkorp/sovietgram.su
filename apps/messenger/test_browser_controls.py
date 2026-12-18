@@ -105,6 +105,31 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#communitySettingsLoadState")
         self.hidden("#chatMenu")
 
+    def test_channel_subscriber_has_no_bottom_banner_or_composer(self):
+        self.go(self.channel)
+        self.visible("#messageForm")
+
+        self.client.force_login(self.peer)
+        self.context.add_cookies([{
+            "name": settings.SESSION_COOKIE_NAME,
+            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            "url": self.live_server_url,
+        }])
+        channel_path = reverse("messenger:chat", args=[self.channel.pk])
+        for viewport in ({"width": 1360, "height": 900}, {"width": 390, "height": 844}):
+            with self.subTest(viewport=viewport):
+                self.page.set_viewport_size(viewport)
+                self.page.goto(self.live_server_url + channel_path, wait_until="domcontentloaded")
+                self.visible("#messageStage")
+                self.expect(self.page.locator("#messageForm, .channel-readonly")).to_have_count(0)
+                stage_bottom = self.page.locator("#messageStage").bounding_box()
+                chat_bottom = self.page.locator(".conversation--chat").bounding_box()
+                self.assertAlmostEqual(
+                    stage_bottom["y"] + stage_bottom["height"],
+                    chat_bottom["y"] + chat_bottom["height"],
+                    delta=1,
+                )
+
     def test_group_and_channel_management_every_section(self):
         for chat in (self.group, self.channel):
             with self.subTest(chat_type=chat.type):

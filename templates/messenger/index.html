@@ -758,8 +758,8 @@
           </svg>
         </button>
       </form>
-      {% else %}
-      <div class="channel-readonly"><span>☭</span><strong>Только чтение</strong><small>{% if post_restriction_ui %}{{ post_restriction_ui }}{% elif selected_chat.type == 'channel' %}Публиковать здесь могут владелец и администраторы канала.{% else %}Отправка сообщений в этот чат недоступна.{% endif %}</small></div>
+      {% elif selected_chat.type != 'channel' %}
+      <div class="channel-readonly"><span>☭</span><strong>Только чтение</strong><small>{{ post_restriction_ui|default:"Отправка сообщений в этот чат недоступна." }}</small></div>
       {% endif %}
 
       <div class="chat-drop-overlay" id="chatDropOverlay" hidden aria-hidden="true">
