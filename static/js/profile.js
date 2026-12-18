@@ -734,6 +734,71 @@ function renderPeerProfileDetails(profile) {
   }
 }
 
+const userProfileSheet = userProfileOverlay?.querySelector(".tg-profile");
+
+function positionPeerMoreMenu() {
+  const { More: anchor, MoreMenu: menu } = peerProfileElements;
+  if (!anchor || !menu || menu.hidden || !userProfileSheet || userProfileOverlay.hidden) return;
+  const viewport = window.visualViewport;
+  const vx = viewport?.offsetLeft || 0;
+  const vy = viewport?.offsetTop || 0;
+  const viewRight = vx + (viewport?.width || document.documentElement.clientWidth);
+  const viewBottom = vy + (viewport?.height || document.documentElement.clientHeight);
+  const frame = userProfileSheet.getBoundingClientRect();
+  const contentLeft = frame.left + userProfileSheet.clientLeft;
+  const contentTop = frame.top + userProfileSheet.clientTop;
+  const left = Math.max(vx, contentLeft) + 8;
+  const right = Math.min(viewRight, contentLeft + userProfileSheet.clientWidth) - 8;
+  const top = Math.max(vy, contentTop) + 8;
+  const bottom = Math.min(viewBottom, contentTop + userProfileSheet.clientHeight) - 8;
+  const button = anchor.getBoundingClientRect();
+  if (bottom <= top || right <= left || button.bottom <= top || button.top >= bottom) {
+    closePeerProfileMenus();
+    return;
+  }
+
+  const parent = menu.offsetParent.getBoundingClientRect();
+  const width = Math.min(256, right - left);
+  menu.style.width = width + "px";
+  menu.style.left = Math.max(left, Math.min(button.right - width, right - width)) - parent.left + "px";
+  const height = Math.min(420, menu.scrollHeight + menu.offsetHeight - menu.clientHeight);
+  const downFrom = Math.max(top, button.bottom + 5);
+  const upTo = Math.min(bottom, button.top - 5);
+  const downSpace = bottom - downFrom;
+  const upSpace = upTo - top;
+  let y, maxHeight;
+  if (height <= downSpace || (downSpace >= upSpace && downSpace >= 144)) {
+    y = downFrom;
+    maxHeight = Math.min(420, downSpace);
+  } else if (height <= upSpace || upSpace >= 144) {
+    maxHeight = Math.min(420, upSpace);
+    y = upTo - Math.min(height, maxHeight);
+  } else {
+    // Very short viewports leave no useful space on either side. Use the
+    // sheet's full visible height instead and keep the menu scrollable.
+    maxHeight = Math.min(420, bottom - top);
+    y = Math.max(top, Math.min(downFrom, bottom - Math.min(height, maxHeight)));
+  }
+  menu.style.top = y - parent.top + "px";
+  menu.style.maxHeight = maxHeight + "px";
+}
+
+let peerMoreFrame = 0;
+function queuePeerMorePosition() {
+  if (peerMoreFrame || peerProfileElements.MoreMenu?.hidden !== false) return;
+  peerMoreFrame = requestAnimationFrame(() => {
+    peerMoreFrame = 0;
+    positionPeerMoreMenu();
+  });
+}
+
+if (userProfileSheet) {
+  userProfileSheet.addEventListener("scroll", queuePeerMorePosition, {passive: true});
+  window.addEventListener("resize", queuePeerMorePosition);
+  window.visualViewport?.addEventListener("resize", queuePeerMorePosition);
+  window.visualViewport?.addEventListener("scroll", queuePeerMorePosition);
+}
+
 function closePeerProfileMenus() {
   const e = peerProfileElements;
   for (const key of ["MuteMenu", "MoreMenu", "TimerOptions", "AliasEditor"]) {
@@ -749,6 +814,7 @@ function togglePeerProfileMenu(key) {
   if (opening) {
     e[key + "Menu"].hidden = false;
     e[key]?.setAttribute("aria-expanded", "true");
+    if (key === "More") positionPeerMoreMenu();
   }
 }
 
@@ -850,6 +916,7 @@ function renderPeerProfileActions(profile) {
       }
     }
   }
+  queuePeerMorePosition();
 }
 
 function renderUserProfile(profile) {
@@ -1546,6 +1613,7 @@ peerProfileElements.RenameContact?.addEventListener("click", () => {
   const {AliasEditor, AliasInput} = peerProfileElements;
   if (!AliasEditor || !AliasInput) return;
   AliasEditor.hidden = !AliasEditor.hidden;
+  positionPeerMoreMenu();
   if (!AliasEditor.hidden) {
     AliasInput.value = openedProfile.contact_alias || openedProfile.display_name || "";
     AliasInput.focus();
@@ -1567,7 +1635,10 @@ peerProfileElements.CopyLink?.addEventListener("click", () => {
 });
 peerProfileElements.AutoDelete?.addEventListener("click", () => {
   const options = peerProfileElements.TimerOptions;
-  if (options) options.hidden = !options.hidden;
+  if (options) {
+    options.hidden = !options.hidden;
+    positionPeerMoreMenu();
+  }
 });
 peerProfileElements.Protection?.addEventListener("click", () => {
   const direct = openedProfile?.direct_chat;

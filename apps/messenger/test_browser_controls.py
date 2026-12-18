@@ -2324,6 +2324,48 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 self.expect(fallback.locator(".tg-peer-group-avatar")).to_have_text("БЕ")
                 self.expect(fallback.locator("img")).to_have_count(0)
 
+    def test_profile_more_menu_stays_inside_sheet_and_scrolls(self):
+        from apps.accounts.comrades import change_comradeship
+
+        change_comradeship(self.owner, self.peer, "request")
+        change_comradeship(self.peer, self.owner, "accept")
+        for width, height in ((1360, 490), (390, 844), (320, 420)):
+            with self.subTest(width=width, height=height):
+                self.page.set_viewport_size({"width": width, "height": height})
+                self.go(query="?profile=peer")
+                self.click("#userProfileMore")
+                menu = self.page.locator("#userProfileMoreMenu")
+                self.expect(menu).to_be_visible()
+
+                def assert_inside_sheet():
+                    self.page.wait_for_function("""() => {
+                        const menu = document.getElementById("userProfileMoreMenu");
+                        const sheet = menu.closest(".tg-profile");
+                        const rect = menu.getBoundingClientRect();
+                        const bounds = sheet.getBoundingClientRect();
+                        return rect.width > 0 && rect.height > 0
+                            && rect.left >= Math.max(0, bounds.left) + 6
+                            && rect.right <= Math.min(innerWidth, bounds.right) - 6
+                            && rect.top >= Math.max(0, bounds.top) + 6
+                            && rect.bottom <= Math.min(innerHeight, bounds.bottom) - 6;
+                    }""")
+
+                assert_inside_sheet()
+                self.click("#userProfileAutoDelete")
+                self.visible("#userProfileTimerOptions")
+                assert_inside_sheet()
+                final_item = menu.locator("#userProfileMenuBlock")
+                final_item.scroll_into_view_if_needed()
+                self.assertTrue(final_item.evaluate("""item => {
+                    const r = item.getBoundingClientRect();
+                    const m = item.closest(".tg-peer-menu").getBoundingClientRect();
+                    return r.top >= m.top && r.bottom <= m.bottom;
+                }"""))
+                assert_inside_sheet()
+                self.page.keyboard.press("Escape")
+                self.hidden("#userProfileMoreMenu")
+                self.visible("#userProfileOverlay")
+
     def test_foreign_profile_controls(self):
         self.go(query="?profile=peer")
         self.visible("#userProfileOverlay")

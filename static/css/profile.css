@@ -2403,6 +2403,18 @@ body:not([data-theme="dark"]) .tg-profile__view.is-foreign {
 .tg-peer-alias-editor input { box-sizing: border-box; width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 7px; background: var(--peer-tile); color: var(--ink); padding: 8px; font: inherit; font-size: 16px; }
 .tg-profile__view.is-foreign .tg-peer-menu { max-height: min(65dvh, 440px); overflow-y: auto; }
 
+#userProfileMoreMenu {
+  box-sizing: border-box;
+  top: 0;
+  right: auto;
+  overscroll-behavior: contain;
+}
+.tg-profile__view.is-foreign #userProfileMoreMenu :is(button, a) {
+  min-height: 34px;
+  padding: 6px 9px;
+  gap: 9px;
+}
+
 /* Profile status and picker. */
 .tg-profile-name-row{display:flex;justify-content:center;align-items:center;gap:6px;max-width:100%;margin-top:11px;}
 .tg-profile-name-row h2{min-width:0;overflow-wrap:anywhere;}
