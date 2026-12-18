@@ -8,6 +8,7 @@ import re
 from unittest import skipUnless
 from unittest.mock import patch
 from tempfile import TemporaryDirectory
+from threading import Condition
 from io import BytesIO
 
 from django.conf import settings
@@ -22,6 +23,59 @@ from .models import Chat, ChatParticipant, Contact, Message, MessageAttachment, 
 from .services import get_or_create_direct_chat
 
 
+
+class _DrainableLiveServerHandler(StaticLiveServerTestCase.static_handler):
+    """Stop admitting requests and drain responses before Django flushes the DB."""
+
+    condition = Condition()
+    accepting = False
+    active = 0
+
+    @classmethod
+    def open(cls):
+        with cls.condition:
+            cls.accepting = True
+
+    @classmethod
+    def drain(cls):
+        with cls.condition:
+            cls.accepting = False
+            if not cls.condition.wait_for(lambda: cls.active == 0, timeout=15):
+                raise RuntimeError("Browser live server still has requests during test database cleanup.")
+
+    @classmethod
+    def finished(cls):
+        with cls.condition:
+            cls.active -= 1
+            cls.condition.notify_all()
+
+    def __call__(self, environ, start_response):
+        cls = type(self)
+        with cls.condition:
+            if not cls.accepting:
+                start_response("503 Service Unavailable", [("Content-Length", "0")])
+                return [b""]
+            cls.active += 1
+        try:
+            response = super().__call__(environ, start_response)
+        except BaseException:
+            cls.finished()
+            raise
+
+        class TrackedResponse:
+            def __iter__(self):
+                return iter(response)
+
+            def close(self):
+                try:
+                    if hasattr(response, "close"):
+                        response.close()
+                finally:
+                    cls.finished()
+
+        return TrackedResponse()
+
+
 @skipUnless(os.environ.get("SOVIETGRAM_BROWSER_TESTS") == "1", "Browser tests are opt-in")
 @override_settings(
     SESSION_COOKIE_SECURE=False,
@@ -30,6 +84,8 @@ from .services import get_or_create_direct_chat
     PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
 )
 class BrowserControlsTests(StaticLiveServerTestCase):
+    static_handler = _DrainableLiveServerHandler
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -60,6 +116,8 @@ class BrowserControlsTests(StaticLiveServerTestCase):
             ChatParticipant.objects.create(chat=community, user=self.peer, role="member")
         self.message = Message.objects.create(chat=self.group, sender=self.owner, text="Browser control test")
         self.direct_message = Message.objects.create(chat=self.direct, sender=self.owner, text="Browser direct test")
+        self.static_handler.open()
+        self.addCleanup(self.static_handler.drain)
         self.context = self.browser.new_context(
             viewport={"width": 1360, "height": 900}, locale="ru-RU", timezone_id="Europe/Moscow",
         )
@@ -518,7 +576,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.expect(dialog.locator(".directory-entry")).to_have_count(1)
         dialog.get_by_role("button", name="Вступить").click()
         target = Chat.objects.get(username="expedition_00")
-        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:chat", args=[target.pk]))
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:group_address", args=[target.username]))
         self.hidden("#communityDirectoryDialog")
         self.assertTrue(ChatParticipant.objects.filter(chat=target, user=self.owner).exists())
 
@@ -1625,7 +1683,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.page.get_by_role("button", name="Отправить жалобу").click()
         self.hidden("#reportDialog")
         self.expect(self.page.locator("#toast")).to_have_text("Жалоба отправлена.")
-        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:chat", args=[self.direct.pk]))
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:direct_address", args=[self.peer.username]))
         self.page.goto(self.live_server_url + reverse("administration:my_reports"), wait_until="domcontentloaded")
         self.expect(self.page.get_by_role("heading",name="Мои жалобы")).to_be_visible()
         self.go()
@@ -1901,7 +1959,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#profileMenuButton")
         self.click("#contactsDrawerEntry")
         self.click('.contact-list-row button:has-text("@other")')
-        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:chat", args=[other_chat.pk]))
+        self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:direct_address", args=[self.other.username]))
         self.hidden("#contactsDialog")
         self.visible(".conversation--chat")
 
@@ -2229,8 +2287,12 @@ class BrowserControlsTests(StaticLiveServerTestCase):
             ):
                 with self.subTest(width=width, chat=chat.type):
                     path = reverse("messenger:chat", args=[chat.pk])
-                    current_url = self.live_server_url + path
-                    self.page.goto(current_url, wait_until="domcontentloaded")
+                    self.page.goto(self.live_server_url + path, wait_until="domcontentloaded")
+                    current_url = self.live_server_url + (
+                        reverse("messenger:direct_address", args=[self.peer.username])
+                        if chat.type == Chat.Type.PRIVATE else path
+                    )
+                    self.expect(self.page).to_have_url(current_url)
                     draft = self.page.locator("#messageInput")
                     draft.fill("Stay in this chat")
                     self.click("#chatMenuButton")
