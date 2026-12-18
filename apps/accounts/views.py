@@ -51,6 +51,10 @@ from .multiaccount import (
     remember_current_account,
     remove_current_account,
 )
+from .comrades import (
+    block_comrade_pair, comrade_permissions, comrade_state, may_request_comradeship,
+    update_comrade_permissions,
+)
 from .privacy import (
     AUTO_DELETE_CHOICES,
     INACTIVITY_CHOICES,
@@ -532,6 +536,8 @@ def settings_view(request):
                 {
                     "ok": True,
                     "rules": privacy_rule_payload(request.user),
+                    "comrade_permissions": comrade_permissions(request.user),
+                    "account_id": request.user.pk,
                     "blocked": blocked_users_payload(request.user),
                     "preferences": {
                         "theme": request.user.theme,
@@ -570,6 +576,7 @@ def settings_view(request):
             "blocked",
             "sessions",
             "privacy-rule",
+            "comrade-permissions",
             "privacy-exceptions",
             "inactive",
             "auto-delete",
@@ -580,6 +587,15 @@ def settings_view(request):
 
     if request.method == "POST" and wants_json:
         action = request.POST.get("action", "").strip()
+
+        if action == "comrade_permissions":
+            if request.POST.get("account_id") != str(request.user.pk):
+                return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
+            try:
+                values = update_comrade_permissions(request.user, json.loads(request.POST.get("permissions", "")))
+            except (ValueError, TypeError):
+                return JsonResponse({"ok": False, "error": "Укажите допустимые настройки заявок."}, status=400)
+            return JsonResponse({"ok": True, "comrade_permissions": values})
 
         if action == "privacy_rule":
             key = request.POST.get("key", "").strip()
@@ -613,7 +629,7 @@ def settings_view(request):
                     status=400,
                 )
             if action == "block":
-                UserBlock.objects.get_or_create(blocker=request.user, blocked=target)
+                block_comrade_pair(request.user, target)
             else:
                 UserBlock.objects.filter(blocker=request.user, blocked=target).delete()
             return JsonResponse(
@@ -823,12 +839,13 @@ def public_profile(request, username):
     profile_user = get_object_or_404(User, username__iexact=username, is_active=True)
     viewer = request.user if request.user.is_authenticated else None
     is_self = bool(viewer and viewer.pk == profile_user.pk)
-    is_contact = False
-    contact_alias = ""
-    if viewer and not is_self:
-        link = Contact.objects.filter(owner=viewer, user=profile_user).first()
-        is_contact = link is not None
-        contact_alias = link.alias if link else ""
+    state = comrade_state(viewer, profile_user) if viewer and not is_self else "unavailable"
+    is_contact = state == "accepted"
+    can_request_comrade = state == "none" and may_request_comradeship(viewer, profile_user)
+    contact_alias = (
+        Contact.objects.filter(owner=viewer, user=profile_user).values_list("alias", flat=True).first() or ""
+        if is_contact else ""
+    )
 
     if request.user.is_authenticated and request.headers.get("x-requested-with") != "XMLHttpRequest":
         return redirect(f"{reverse('messenger:home')}?profile={profile_user.username}")
@@ -929,6 +946,10 @@ def public_profile(request, username):
                     viewer,
                 ),
                 "initials": profile_user.initials,
+                "comrade_state": state,
+                "can_request_comrade": can_request_comrade,
+                **{f"{action}_comrade_url": reverse(f"messenger:{action}_comrade", args=[profile_user.username])
+                   if viewer and not is_self else "" for action in ("accept", "decline", "cancel")},
                 "is_contact": is_contact,
                 "contact_alias": contact_alias,
                 "contact_name": contact_alias or profile_user.display_name,
@@ -1004,6 +1025,8 @@ def public_profile(request, username):
         "accounts/public_profile.html",
         {
             "profile_user": profile_user,
+            "comrade_state": state,
+            "can_request_comrade": can_request_comrade,
             "is_contact": is_contact,
             "profile_emoji_status": visible_status(profile_user, viewer),
             "profile_avatar_visible": privacy_allows(

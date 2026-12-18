@@ -15,11 +15,11 @@ from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.cache import cache
 from django.core.files.base import ContentFile
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import User
-from .models import Chat, ChatParticipant, Contact, Message, MessageAttachment, MessageReaction
+from .models import Chat, ChatParticipant, Message, MessageAttachment, MessageReaction
 from .services import get_or_create_direct_chat
 
 
@@ -304,6 +304,39 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.visible("#userProfileBioSection")
         self.expect(self.page.locator("#userProfileBioSection")).to_contain_text("Видимое описание")
 
+    def test_comrade_privacy_toggles_persist_and_follow_account(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.go(query="?settings=privacy")
+        self.click('[data-settings-target="comrade-permissions"]')
+        form = self.page.locator("#comradePermissionsForm")
+        self.expect(form).to_be_visible()
+        everyone = form.locator('[name="everyone"]')
+        shared_groups = form.locator('[name="shared_groups"]')
+        shared_channels = form.locator('[name="shared_channels"]')
+        mutuals = form.locator('[name="mutual_comrades"]')
+        self.expect(everyone).to_be_checked()
+        self.expect(shared_channels).to_be_disabled()
+        form.get_by_text("Все", exact=True).click()
+        form.get_by_text("Общие товарищи", exact=True).click()
+        form.get_by_text("Общие группы", exact=True).click()
+        with self.page.expect_response(lambda response: response.request.method == "POST"
+                                       and response.url.endswith("/settings/")) as saved:
+            form.get_by_role("button", name="Сохранить").click()
+        self.assertEqual(saved.value.status, 200)
+        self.expect(everyone).not_to_be_checked()
+        self.expect(shared_channels).to_be_checked()
+        self.expect(shared_groups).not_to_be_checked()
+        self.expect(mutuals).not_to_be_checked()
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.comrade_permissions, {
+            "everyone": False, "mutual_comrades": False,
+            "shared_groups": False, "shared_channels": True,
+        })
+        self.page.reload(wait_until="domcontentloaded")
+        self.expect(form).to_be_visible()
+        self.expect(everyone).not_to_be_checked()
+        self.expect(shared_channels).to_be_checked()
+
     def test_profile_emoji_aligns_with_name_without_changing_horizontal_gap(self):
         User.objects.filter(pk=self.owner.pk).update(emoji_status="💻")
         for width, height in ((1360, 900), (390, 844)):
@@ -585,7 +618,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 self.expect(nav.locator(":scope > :nth-child(2)")).to_have_class("drawer-menu-divider")
                 self.expect(nav.locator(":scope > :nth-child(3)")).to_have_text("Администрирование")
                 self.expect(nav.locator(":scope > :nth-child(4)")).to_have_class("drawer-menu-divider")
-                self.expect(nav.locator(":scope > :nth-child(5)")).to_have_text("Контакты")
+                self.expect(nav.locator(":scope > :nth-child(5)")).to_have_text("Товарищи")
                 self.expect(nav.locator("#platformAdminEntry")).to_have_attribute("href", reverse("administration:dashboard"))
                 nav.get_by_role("link", name="Мой аккаунт", exact=True).click()
                 self.visible("#userProfileOverlay")
@@ -606,7 +639,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 rows = nav.locator("a")
                 self.assertEqual(rows.count(), rows.locator(":scope > svg.drawer-menu-icon").count())
                 self.expect(rows.locator("strong")).to_have_text([
-                    "Мой аккаунт", "Контакты", "Избранное", "Архив", "Папки чатов",
+                    "Мой аккаунт", "Товарищи", "Избранное", "Архив", "Папки чатов",
                     "Каталог сообществ", "Мои заявки", "Создать группу", "Создать канал",
                     "Наборы стикеров", "Мои GIF",
                     "Настройки", "Мои жалобы", "Установить приложение",
@@ -2025,9 +2058,23 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#sidebarComposeButton")
         self.expect(self.page.locator(".sidebar > .sidebar__footer")).to_have_count(1)
 
+    def _comrade_action(self, actor, action, person, **values):
+        client = Client()
+        client.force_login(actor)
+        response = client.post(reverse(f"messenger:{action}", args=[person.username]),
+                               {"account_id": actor.pk, **values}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["ok"])
+
+    def _make_comrades(self, person, alias=""):
+        self._comrade_action(self.owner, "add_contact", person)
+        self._comrade_action(person, "accept_comrade", self.owner)
+        if alias:
+            self._comrade_action(self.owner, "rename_contact", person, alias=alias)
+
     def test_desktop_contacts_overlay_keeps_chat_and_opens_selected_contact(self):
-        Contact.objects.create(owner=self.owner, user=self.peer, alias="Алексей")
-        Contact.objects.create(owner=self.owner, user=self.other)
+        self._make_comrades(self.peer, alias="Алексей")
+        self._make_comrades(self.other)
         other_chat = get_or_create_direct_chat(self.owner, self.other)
         self.go(self.direct)
         current_url = self.page.url
@@ -2044,7 +2091,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         search = self.page.locator("#peopleSearchInput")
         self.expect(search).to_be_focused()
         search.fill("алексей")
-        self.expect(self.page.get_by_role("heading", name="Мои контакты")).to_be_visible()
+        self.expect(self.page.get_by_role("heading", name="Мои товарищи")).to_be_visible()
         self.click('[aria-label="Профиль @peer"]')
         self.visible("#userProfileOverlay")
         self.hidden("#contactsDialog")
@@ -2057,7 +2104,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#userProfileClose")
         self.visible("#contactsDialog[open]")
         self.expect(search).to_have_value("алексей")
-        self.visible(".contacts-empty")
+        self.visible(".contacts-empty:visible")
         search.press("Escape")
         self.expect(search).to_have_value("")
         self.visible('.contact-list-row button:has-text("Александр")')
@@ -2079,36 +2126,52 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#contactsDialog")
         self.visible(".conversation--chat")
 
-    def test_mobile_contacts_sheet_add_remove_and_browser_back(self):
+    def test_mobile_comrades_sheet_requests_and_browser_back(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.go()
         self.click("#profileMenuButton")
         self.click("#contactsDrawerEntry")
-        self.visible(".contacts-empty")
+        self.visible(".contacts-empty:visible")
         box = self.page.locator("#contactsDialog").bounding_box()
         self.assertAlmostEqual(box["width"], 390, delta=1)
         self.assertAlmostEqual(box["y"] + box["height"], 844, delta=1)
         self.click("#contactsAdd")
-        self.page.locator("#peopleSearchInput").fill("@other")
+        search = self.page.locator("#peopleSearchInput")
+        search.fill("@other")
         self.expect(self.page.get_by_role("heading", name="Другие пользователи")).to_be_visible()
-        self.click('[aria-label="Добавить @other в контакты"]')
-        self.expect(self.page.get_by_role("heading", name="Мои контакты")).to_be_visible()
-        self.assertTrue(Contact.objects.filter(owner=self.owner, user=self.other).exists())
+        self.click('[aria-label="Отправить заявку: @other"]')
+        self.expect(self.page.get_by_role("heading", name="Исходящие заявки")).to_be_visible()
         self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:home"))
-        self.click('[aria-label="Профиль @other"]')
+        search.press("Escape")
+        self.click('[data-contacts-filter="outgoing"]')
+        self.visible('[aria-label="Отменить заявку: @other"]')
+        self.click('[data-contacts-section="outgoing"] a[data-user-profile]')
         self.visible("#userProfileOverlay")
         self.click("#userProfileMore")
+        self.expect(self.page.locator("#userProfileMenuContactLabel")).to_have_text("Отменить заявку")
         self.click("#userProfileMenuContact")
-        self.expect(self.page.locator("#userProfileMenuContactLabel")).to_have_text("Добавить в контакты")
+        self.expect(self.page.locator("#userProfileMenuContactLabel")).to_have_text("Добавить в товарищи")
         self.click("#userProfileClose")
-        self.expect(self.page.get_by_role("heading", name="Другие пользователи")).to_be_visible()
-        self.assertFalse(Contact.objects.filter(owner=self.owner, user=self.other).exists())
+        self.expect(self.page.locator('[data-contacts-section="outgoing"]:visible')).to_contain_text("Нет исходящих заявок.")
+
+        self._comrade_action(self.other, "add_contact", self.owner)
+        self._comrade_action(self.peer, "add_contact", self.owner)
+        # Reopening fetches the latest list without navigating away.
         self.page.go_back()
         self.hidden("#contactsDialog")
         self.visible("#profileMenuButton")
         self.expect(self.page).to_have_url(self.live_server_url + reverse("messenger:home"))
         self.click("#profileMenuButton")
         self.click("#contactsDrawerEntry")
+        self.click('[data-contacts-filter="incoming"]')
+        self.click('[aria-label="Отклонить заявку: @peer"]')
+        self.hidden('[aria-label="Отклонить заявку: @peer"]')
+        self.click('[aria-label="Принять заявку: @other"]')
+        self.expect(self.page.locator('[data-contacts-section="incoming"]:visible')).to_contain_text("Нет входящих заявок.")
+        self.click('[data-contacts-filter="all"]')
+        self.visible('.contact-list-row button:has-text("@other")')
+        self.click('[aria-label="Удалить из товарищей: @other"]')
+        self.expect(self.page.locator('[data-contacts-section="all"]:visible')).to_contain_text("Пока нет товарищей")
         self.click("#contactsClose")
         self.hidden("#contactsDialog")
 
@@ -2168,21 +2231,21 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                         self.expect(option).to_have_css("background-color", surface)
 
     def test_contact_alias_and_channel_post_view_counter(self):
-        from .models import Contact, ChannelPostView
+        from .models import ChannelPostView
 
-        Contact.objects.create(owner=self.owner, user=self.peer)
+        self._make_comrades(self.peer)
         self.go(query="?profile=peer")
         self.visible("#userProfileOverlay")
         self.click("#userProfileMore")
         self.click("#userProfileRenameContact")
-        self.page.locator("#userProfileAliasInput").fill("Личный контакт")
+        self.page.locator("#userProfileAliasInput").fill("Личное имя")
         self.click("#userProfileAliasSave")
-        self.expect(self.page.locator("#userProfileName")).to_have_text("Личный контакт")
+        self.expect(self.page.locator("#userProfileName")).to_have_text("Личное имя")
         self.visible("#userProfileOriginalNameRow")
         self.click("#userProfileClose")
-        self.expect(self.page.locator(f'#chatList [data-chat-id="{self.direct.pk}"] strong')).to_have_text("Личный контакт")
+        self.expect(self.page.locator(f'#chatList [data-chat-id="{self.direct.pk}"] strong')).to_have_text("Личное имя")
         self.go(self.direct)
-        self.expect(self.page.locator(".conversation-header__text strong")).to_have_text("Личный контакт")
+        self.expect(self.page.locator(".conversation-header__text strong")).to_have_text("Личное имя")
         self.click(".conversation-header__identity")
         self.click("#userProfileMore")
         self.click("#userProfileRenameContact")
@@ -2247,7 +2310,7 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.click("#userProfileCommonGroups summary")
         self.expect(self.page.locator("#userProfileCommonGroupsList a")).to_have_text("UI test group")
         self.click("#userProfileContact")
-        self.expect(self.page.locator("#userProfileContactLabel")).to_have_text("Удалить контакт")
+        self.expect(self.page.locator("#userProfileContactLabel")).to_have_text("Отменить заявку")
         self.click("#userProfileMute")
         self.click('#userProfileMuteMenu [data-peer-mute="forever"]')
         self.expect(self.page.locator("#userProfileMuteLabel")).to_have_text("Без звука")
@@ -2589,3 +2652,33 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.assertTrue(ChatParticipant.objects.filter(chat=self.channel,user=self.owner).exists())
         self.page.keyboard.press("Escape")
         self.hidden("#chatFoldersDialog")
+
+    def test_group_wizard_refreshes_comrades_and_preserves_selection_across_search(self):
+        from apps.accounts.comrades import change_comradeship
+
+        self.go()
+        candidate = '[data-member-row]:has(input[value="other"])'
+        self.expect(self.page.locator(candidate)).to_have_count(0)
+        change_comradeship(self.owner, self.other, "request")
+        change_comradeship(self.other, self.owner, "accept")
+
+        self.click("#profileMenuButton")
+        self.click('[data-community-open="group"]')
+        self.page.locator("#communityTitleInput").fill("Fresh comrades group")
+        self.click("#communityDetailsNext")
+        self.visible(candidate)
+        self.click(candidate)
+        self.expect(self.page.locator("#communitySelectedCount")).to_have_text("1 выбрано")
+
+        with self.page.expect_response(lambda response: "candidates=1" in response.url and "q=peer" in response.url):
+            self.page.locator("#communityMemberSearch").fill("peer")
+        peer = '[data-member-row]:has(input[value="peer"])'
+        self.visible(peer)
+        self.hidden(candidate)
+        self.click(peer)
+        self.expect(self.page.locator("#communitySelectedCount")).to_have_text("2 выбрано")
+        self.click("#communityCreateGroup")
+        self.expect(self.page).to_have_url(re.compile(r"/group/"))
+        group = Chat.objects.get(title="Fresh comrades group")
+        self.assertEqual(set(group.participants.values_list("pk", flat=True)),
+                         {self.owner.pk, self.other.pk, self.peer.pk})

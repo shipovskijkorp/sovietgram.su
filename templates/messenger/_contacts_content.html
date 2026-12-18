@@ -1,18 +1,18 @@
 <header class="contacts-topbar contacts-topbar--compact">
   {% if contacts_overlay %}
-    <button class="contacts-icon" id="contactsClose" type="button" aria-label="Закрыть контакты" autofocus><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></button>
+    <button class="contacts-icon" id="contactsClose" type="button" aria-label="Закрыть список товарищей" autofocus><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></button>
   {% else %}
     <a class="contacts-icon" href="{% url 'messenger:home' %}" aria-label="Назад"><span class="tg-native-icon tg-native-icon--back" aria-hidden="true"></span></a>
   {% endif %}
-  <h1 id="contactsTitle">Контакты</h1>
+  <h1 id="contactsTitle">Товарищи</h1>
   <a class="contacts-add" id="contactsAdd" href="{% url 'messenger:contacts' %}?focus=search">
-    <span class="tg-native-icon tg-native-icon--add-account" aria-hidden="true"></span><span>Добавить контакт</span>
+    <span class="tg-native-icon tg-native-icon--add-account" aria-hidden="true"></span><span>Добавить</span>
   </a>
 </header>
 
 <form class="contacts-search" id="contactsSearch" role="search" method="get" action="{% url 'messenger:contacts' %}">
   <button class="contacts-icon" type="submit" aria-label="Найти"><span class="tg-native-icon tg-native-icon--search tg-native-icon--compact" aria-hidden="true"></span></button>
-  <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Поиск" aria-label="Имя контакта или имя пользователя" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
+  <input id="peopleSearchInput" type="search" name="q" value="{{ query }}" placeholder="Поиск" aria-label="Поиск по имени или @ID" maxlength="150" autocomplete="off"{% if focus_search %} autofocus{% endif %}>
   <a class="contacts-icon" id="contactsClear" href="{% url 'messenger:contacts' %}" aria-label="Очистить поиск"{% if not query %} hidden{% endif %}><span class="tg-native-icon tg-native-icon--close tg-native-icon--compact" aria-hidden="true"></span></a>
 </form>
 
@@ -23,13 +23,19 @@
 {% endif %}
 <div class="contacts-notices" id="contactsNotice" role="status" hidden></div>
 
+<div class="contacts-filters" id="contactsFilters" role="group" aria-label="Разделы товарищей" hidden>
+  <button type="button" data-contacts-filter="all" aria-pressed="true">Все</button>
+  <button type="button" data-contacts-filter="incoming" aria-pressed="false">Входящие <span data-contacts-count="incoming" hidden></span></button>
+  <button type="button" data-contacts-filter="outgoing" aria-pressed="false">Исходящие <span data-contacts-count="outgoing" hidden></span></button>
+</div>
+
 <div class="contacts-directory__scroll" id="contactsScroll">
   <p class="people-empty contacts-error" id="contactsLoading" role="status" hidden>Загрузка…</p>
   <div id="contactsResults" aria-live="polite">
     {% if not contacts_overlay %}{% include 'messenger/_contacts_results.html' %}{% endif %}
   </div>
   <div class="people-empty contacts-error" id="contactsError" hidden>
-    <p role="status">Не удалось загрузить список контактов.</p>
+    <p role="status">Не удалось загрузить список товарищей.</p>
     <button class="contacts-join" id="contactsRetry" type="button">Повторить</button>
   </div>
 </div>

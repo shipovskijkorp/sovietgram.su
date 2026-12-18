@@ -5,6 +5,7 @@ from django.db.models import BigIntegerField, Case, Count, F, Max, Q, Value, Whe
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.comrades import are_comrades
 from apps.accounts.privacy import privacy_allows
 
 from .platform_community import community_url, scope_active
@@ -18,7 +19,6 @@ from .models import (
     Chat,
     ChannelComment,
     ChatParticipant,
-    Contact,
     Message,
     MessageAttachment,
     MessageReaction,
@@ -134,7 +134,7 @@ def invited_membership_defaults(inviter, invitee, known_contact=None):
     if not invitee.archive_unknown_chats or inviter.pk == invitee.pk:
         return {}
     if known_contact is None:
-        known_contact = Contact.objects.filter(owner=invitee, user=inviter).exists()
+        known_contact = are_comrades(invitee, inviter)
     return {} if known_contact else {"is_archived": True, "is_muted": True}
 
 
@@ -172,7 +172,7 @@ def apply_archive_rules_on_new_message(chat, message, *, preserve_sender_state=F
             chat.type == Chat.Type.PRIVATE
             and user.archive_unknown_chats
             and not had_previous_messages
-            and not Contact.objects.filter(owner=user, user=sender).exists()
+            and not are_comrades(user, sender)
         ):
             ChatParticipant.objects.filter(pk=membership.pk).update(
                 is_archived=True,

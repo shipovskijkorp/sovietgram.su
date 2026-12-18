@@ -1,5 +1,5 @@
 <li class="contact-list-row">
-  {% if can_message %}
+  {% if can_message and state == 'accepted' %}
     <form class="contact-list-row__main" method="post" action="{% url 'messenger:start_chat' person.username %}">
       {% csrf_token %}
       <input type="hidden" name="account_id" value="{{ request.user.pk }}">
@@ -12,18 +12,24 @@
       {% include 'messenger/_contact_identity.html' %}
     </a>
   {% endif %}
-  {% if can_message %}
+  {% if can_message and state == 'accepted' %}
     <a class="contacts-icon" data-user-profile href="{% url 'accounts:public_profile' person.username %}" aria-label="Профиль @{{ person.username }}" title="Профиль">
       <span class="tg-native-icon tg-native-icon--contacts tg-native-icon--compact" aria-hidden="true"></span>
     </a>
   {% endif %}
-  {% if not saved %}
-    <form method="post" data-contact-add="{{ person.username }}" action="{% url 'messenger:add_contact' person.username %}">
-      {% csrf_token %}
-      <input type="hidden" name="account_id" value="{{ request.user.pk }}">
-      <button class="contacts-icon" type="submit" aria-label="Добавить @{{ person.username }} в контакты" title="Добавить в контакты">
-        <span class="tg-native-icon tg-native-icon--add tg-native-icon--compact" aria-hidden="true"></span>
-      </button>
-    </form>
+  {% if state == 'accepted' %}
+    {% url 'messenger:remove_contact' person.username as action_url %}
+    {% include 'messenger/_comrade_action.html' with action='remove' label='Удалить из товарищей' %}
+  {% elif state == 'incoming' %}
+    {% url 'messenger:accept_comrade' person.username as action_url %}
+    {% include 'messenger/_comrade_action.html' with action='accept' label='Принять заявку' %}
+    {% url 'messenger:decline_comrade' person.username as action_url %}
+    {% include 'messenger/_comrade_action.html' with action='decline' label='Отклонить заявку' %}
+  {% elif state == 'outgoing' %}
+    {% url 'messenger:cancel_comrade' person.username as action_url %}
+    {% include 'messenger/_comrade_action.html' with action='cancel' label='Отменить заявку' %}
+  {% elif person.can_request_comrade %}
+    {% url 'messenger:add_contact' person.username as action_url %}
+    {% include 'messenger/_comrade_action.html' with action='send' label='Отправить заявку' %}
   {% endif %}
 </li>

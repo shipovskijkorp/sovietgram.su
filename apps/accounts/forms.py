@@ -315,7 +315,7 @@ class UserSettingsForm(forms.ModelForm):
         required=False,
     )
     archive_unknown_chats = forms.BooleanField(
-        label="Архивировать и отключать уведомления у новых чатов не из контактов",
+        label="Архивировать и отключать уведомления у новых чатов не от товарищей",
         required=False,
     )
     archive_in_main_menu = forms.BooleanField(

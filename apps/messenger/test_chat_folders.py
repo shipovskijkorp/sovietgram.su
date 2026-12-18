@@ -5,9 +5,10 @@ from django.core.cache import cache
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from apps.accounts.comrades import change_comradeship
 from apps.accounts.models import User
 from .models import (
-    Chat, ChatFolder, ChatFolderShareLink, ChatFolderShareSubscription, ChatParticipant, Contact, Message,
+    Chat, ChatFolder, ChatFolderShareLink, ChatFolderShareSubscription, ChatParticipant, Message,
 )
 from .services import apply_archive_rules_on_new_message, get_or_create_direct_chat
 from .views import _folder_sidebar_context
@@ -22,7 +23,8 @@ class ChatFolderTests(TestCase):
         cls.first = get_or_create_direct_chat(cls.alice, cls.bob)
         cls.second = get_or_create_direct_chat(cls.alice, cls.charlie)
         cls.foreign = get_or_create_direct_chat(cls.bob, cls.charlie)
-        Contact.objects.create(owner=cls.alice, user=cls.bob)
+        change_comradeship(cls.alice, cls.bob, "request")
+        change_comradeship(cls.bob, cls.alice, "accept")
         cls.group = Chat.objects.create(type=Chat.Type.GROUP, title="Group")
         ChatParticipant.objects.create(chat=cls.group, user=cls.alice, role=ChatParticipant.Role.OWNER)
         ChatParticipant.objects.create(chat=cls.group, user=cls.bob)
@@ -245,7 +247,7 @@ class ChatFolderTests(TestCase):
         folder = self.create(categories=["contacts"], exclude_archived=True, exclude_muted=True)
         self.assertEqual(self.action(folder, "pin", [self.first]).status_code, 200)
         ChatParticipant.objects.filter(chat=self.first, user=self.alice).update(is_archived=True, is_muted=True)
-        Contact.objects.filter(owner=self.alice, user=self.bob).delete()
+        change_comradeship(self.alice, self.bob, "remove")
         self.assertEqual(self.folder_ids(folder), [self.first.pk])
         self.assertEqual(self.action(folder, "unpin", [self.first]).status_code, 200)
         folder.refresh_from_db()

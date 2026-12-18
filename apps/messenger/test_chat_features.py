@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
+from apps.accounts.comrades import change_comradeship
 from apps.accounts.models import User, UserBlock
 from apps.accounts.privacy import set_privacy_rule
 
@@ -22,7 +23,6 @@ from .models import (
     ChatAdminLog,
     ChatInviteLink,
     ChatParticipant,
-    Contact,
     Message,
     MessageAttachment,
     MessageHiddenForUser,
@@ -532,6 +532,7 @@ class ChatFeatureTests(TestCase):
         self.assertEqual(member.role, "member")
 
     def test_community_creation_is_exposed_as_overlay_on_messenger(self):
+        Message.objects.create(chat=self.chat, sender=self.bob, text="Переписка")
         response = self.client.get(reverse("messenger:home"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="communityWizard"', html=False)
@@ -553,6 +554,7 @@ class ChatFeatureTests(TestCase):
         )
 
     def test_group_creation_ajax_returns_chat_url(self):
+        Message.objects.create(chat=self.chat, sender=self.bob, text="Переписка")
         response = self.client.post(
             reverse("messenger:create_community"),
             {
@@ -610,6 +612,9 @@ class ChatFeatureTests(TestCase):
         self.assertFalse(Chat.objects.filter(title="Публичный канал").exists())
 
     def test_group_creation_adds_owner_and_requested_members(self):
+        Message.objects.create(chat=self.chat, sender=self.bob, text="Переписка")
+        dm = get_or_create_direct_chat(self.alice, self.charlie)
+        Message.objects.create(chat=dm, sender=self.charlie, text="Переписка")
         response = self.client.post(
             reverse("messenger:create_community"),
             {
@@ -1133,7 +1138,8 @@ class ChatFeatureTests(TestCase):
     def test_contact_first_message_is_not_auto_archived(self):
         self.alice.archive_unknown_chats = True
         self.alice.save(update_fields=["archive_unknown_chats"])
-        Contact.objects.create(owner=self.alice, user=self.bob)
+        change_comradeship(self.alice, self.bob, "request")
+        change_comradeship(self.bob, self.alice, "accept")
 
         self.client.force_login(self.bob)
         self.client.post(
@@ -1336,7 +1342,8 @@ class ChatFeatureTests(TestCase):
         self.assertEqual(first.json()["message"]["forwarded"]["username"], self.bob.username)
 
         set_privacy_rule(self.bob, "forwards", "contacts")
-        Contact.objects.create(owner=self.bob, user=self.alice)
+        change_comradeship(self.bob, self.alice, "request")
+        change_comradeship(self.alice, self.bob, "accept")
 
         self.client.force_login(self.charlie)
         poll_url = reverse("messenger:poll_messages", args=[target.pk])
@@ -1863,6 +1870,8 @@ class ChatFeatureTests(TestCase):
         self.assertEqual(denied.status_code, 403)
 
     def test_group_settings_permissions_are_enforced(self):
+        dm = get_or_create_direct_chat(self.bob, self.charlie)
+        Message.objects.create(chat=dm, sender=self.charlie, text="Переписка")
         group = Chat.objects.create(type=Chat.Type.GROUP, title="Группа с правилами")
         ChatParticipant.objects.create(
             chat=group,
@@ -1959,6 +1968,8 @@ class ChatFeatureTests(TestCase):
         )
 
     def test_hidden_history_only_applies_to_members_joining_after_setting_change(self):
+        dm = get_or_create_direct_chat(self.alice, self.charlie)
+        Message.objects.create(chat=dm, sender=self.charlie, text="Переписка")
         group = Chat.objects.create(type=Chat.Type.GROUP, title="История группы")
         ChatParticipant.objects.create(
             chat=group,

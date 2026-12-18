@@ -17,13 +17,16 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.accounts.comrades import are_comrades
 from apps.accounts.privacy import is_blocked_between, privacy_allows
 
 from .platform_community import community_url, owner_access, scoped_chat, scoped_member
 
 from .forms import IMAGE_FORMATS, MEDIA_CONTENT_TYPES, _validate_inline_image
+from .group_adds import GROUP_ADD_REQUIRED, group_add_candidates
 from .chat_links import chat_url
 from .models import (
     Chat,
@@ -1028,9 +1031,12 @@ def my_join_requests(request):
 
 @login_required
 @require_GET
+@never_cache
 def community_member_candidates(request, chat_id):
+    if request.GET.get("account_id", str(request.user.pk)) != str(request.user.pk):
+        return _json_error("Аккаунт изменился. Обновите страницу.", status=409)
     chat = _collective_chat_for_user(request.user, chat_id)
-    actor = _membership(chat, request.user)
+    actor = _membership(chat, request.user, visible=True)
     if not _can_add_members(chat, actor):
         return _json_error("Добавлять участников здесь запрещено.", status=403)
 
@@ -1038,6 +1044,9 @@ def community_member_candidates(request, chat_id):
     existing_ids = ChatParticipant.objects.filter(chat=chat).values_list("user_id", flat=True)
     banned_ids = active_sanctions(chat).filter(banned=True).values_list("user_id", flat=True)
     users = User.objects.filter(is_active=True).exclude(pk__in=existing_ids).exclude(pk__in=banned_ids)
+    is_group = chat.type == Chat.Type.GROUP
+    if is_group:
+        users = group_add_candidates(request.user, users)
     if query:
         users = users.filter(
             Q(username__icontains=query)
@@ -1048,7 +1057,7 @@ def community_member_candidates(request, chat_id):
     users = [
         user
         for user in users
-        if not is_blocked_between(request.user, user)
+        if (is_group or not is_blocked_between(request.user, user))
         and privacy_allows(user, request.user, "invites")
     ][:40]
     return JsonResponse(
@@ -1114,6 +1123,12 @@ def community_member_action(request, chat_id):
                 "Пользователь запретил добавлять себя в группы и каналы.",
                 status=403,
             )
+        known_comrade = are_comrades(request.user, target_user)
+        if chat.type == Chat.Type.GROUP and not group_add_candidates(
+            request.user, User.objects.filter(pk=target_user.pk),
+            comrade_ids={target_user.pk} if known_comrade else set(),
+        ).exists():
+            return _json_error(GROUP_ADD_REQUIRED, status=403)
         with transaction.atomic():
             chat = Chat.objects.select_for_update().get(pk=chat.pk)
             if ChatParticipant.objects.filter(chat=chat, user=target_user).exists():
@@ -1123,7 +1138,7 @@ def community_member_action(request, chat_id):
                 user=target_user,
                 role=ChatParticipant.Role.MEMBER,
                 can_see_pre_join_history=chat.history_visible_to_new_members,
-                **invited_membership_defaults(request.user, target_user),
+                **invited_membership_defaults(request.user, target_user, known_comrade),
             )
             record_membership_event(chat, MembershipSource.MANUAL_ADD)
             ChatJoinRequest.objects.filter(chat=chat, user=target_user, status=ChatJoinRequest.Status.PENDING).update(

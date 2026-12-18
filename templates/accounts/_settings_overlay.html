@@ -2,6 +2,7 @@
 <div
   class="tg-settings-overlay"
   id="telegramSettings"
+  data-account-id="{{ request.user.pk }}"
   data-settings-url="{% url 'accounts:settings' %}"
   data-user-search-url="{% url 'messenger:global_search' %}"
   data-auto-open="{{ request.GET.settings|default:'' }}"
@@ -123,6 +124,10 @@
 
         <div class="tg-settings-subsection">
           <h2>Конфиденциальность</h2>
+          <button class="tg-settings-row tg-settings-row--plain" type="button" data-settings-target="comrade-permissions">
+            <span class="tg-settings-row__label">Заявки в товарищи</span>
+            <span class="tg-settings-row__value" id="comradePermissionSummary"></span>
+          </button>
           {% for key, rule in settings_privacy_rules.items %}
             <button class="tg-settings-row tg-settings-row--plain" type="button" data-privacy-open="{{ key }}">
               <span class="tg-settings-row__label">{{ rule.title }}</span>
@@ -139,7 +144,7 @@
           <label class="tg-settings-toggle-row" for="id_archive_unknown_chats">
             <span class="tg-settings-toggle-row__copy">
               <strong>Архивировать и отключать уведомления</strong>
-              <small>Новые входящие личные чаты и добавления в сообщества не от контактов попадут в архив без уведомлений.</small>
+              <small>Новые входящие личные чаты и добавления в сообщества не от товарищей попадут в архив без уведомлений.</small>
             </span>
             <span class="tg-settings-switch">
               <input id="id_archive_unknown_chats" type="checkbox" data-setting="archive_unknown_chats" {% if request.user.archive_unknown_chats %}checked{% endif %}>
@@ -163,6 +168,23 @@
         </div>
       </section>
 
+      <section class="tg-settings-screen" data-settings-screen="comrade-permissions" hidden>
+        <form class="tg-settings-subsection" id="comradePermissionsForm">
+          <h2>Кто может отправлять заявки в товарищи?</h2>
+          {% for key, label in comrade_permission_labels.items %}
+            <label class="tg-settings-toggle-row">
+              <span class="tg-settings-toggle-row__copy"><strong>{{ label }}</strong></span>
+              <span class="tg-settings-switch">
+                <input type="checkbox" name="{{ key }}">
+                <span class="tg-settings-switch__track"><span></span></span>
+              </span>
+            </label>
+          {% endfor %}
+          <p class="tg-settings-about">Если включить «Все», заявки сможет отправлять любой пользователь. Выключите все варианты, чтобы не получать новые заявки.</p>
+          <button class="tg-settings-row tg-settings-row--plain" type="submit"><span class="tg-settings-row__label">Сохранить</span></button>
+        </form>
+      </section>
+
       <section class="tg-settings-screen" data-settings-screen="privacy-rule" hidden>
         <div class="tg-settings-subsection">
           <h2 id="privacyRuleQuestion">Кто может видеть это?</h2>
@@ -174,7 +196,7 @@
           <label class="tg-settings-radio-row">
             <input type="radio" name="privacy-rule-option" value="contacts">
             <span class="tg-settings-radio-row__control"></span>
-            <span class="tg-settings-radio-row__copy"><strong>Мои контакты</strong></span>
+            <span class="tg-settings-radio-row__copy"><strong>Мои товарищи</strong></span>
           </label>
           <label class="tg-settings-radio-row">
             <input type="radio" name="privacy-rule-option" value="nobody">
@@ -428,7 +450,7 @@
         <div class="tg-settings-subsection">
           <h2>Новые чаты от незнакомых пользователей</h2>
           <label class="tg-settings-toggle-row" for="id_archive_unknown_from_archive">
-            <span class="tg-settings-toggle-row__copy"><strong>Архивировать и отключать уведомления</strong><small>Новые входящие личные чаты и добавления в группы и каналы не от контактов будут заглушены и перенесены в архив.</small></span>
+            <span class="tg-settings-toggle-row__copy"><strong>Архивировать и отключать уведомления</strong><small>Новые входящие личные чаты и добавления в группы и каналы не от товарищей будут заглушены и перенесены в архив.</small></span>
             <span class="tg-settings-switch">
               <input id="id_archive_unknown_from_archive" type="checkbox" data-setting="archive_unknown_chats" {% if request.user.archive_unknown_chats %}checked{% endif %}>
               <span class="tg-settings-switch__track"><span></span></span>
@@ -474,6 +496,7 @@
 
   <form id="settingsAjaxForm" method="post" hidden>{% csrf_token %}</form>
   {{ settings_privacy_rules|json_script:"settingsPrivacyData" }}
+  {{ settings_comrade_permissions|json_script:"settingsComradePermissions" }}
   {{ settings_blocked_users|json_script:"settingsBlockedData" }}
   {{ settings_sessions|json_script:"settingsSessionsData" }}
   <div class="tg-settings-toast" id="settingsStatus" role="status" aria-live="polite" hidden></div>

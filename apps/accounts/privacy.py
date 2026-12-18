@@ -10,11 +10,12 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from .models import UserBlock
+from .comrades import are_comrades
 
 
 PRIVACY_OPTIONS = (
     ("everyone", "Все"),
-    ("contacts", "Мои контакты"),
+    ("contacts", "Мои товарищи"),
     ("nobody", "Никто"),
 )
 PRIVACY_OPTION_LABELS = dict(PRIVACY_OPTIONS)
@@ -156,14 +157,6 @@ def set_privacy_rule(user, key, option, always=None, never=None):
     return get_privacy_rule(user, key)
 
 
-def _owner_has_contact(owner, viewer):
-    if not owner.pk or not viewer or not getattr(viewer, "pk", None):
-        return False
-    from apps.messenger.models import Contact
-
-    return Contact.objects.filter(owner=owner, user=viewer).exists()
-
-
 def is_blocked_between(first, second):
     if not first or not second or not getattr(first, "pk", None) or not getattr(second, "pk", None):
         return False
@@ -196,7 +189,7 @@ def privacy_allows(owner, viewer, key):
         return True
     if option == "nobody":
         return False
-    return bool(viewer and _owner_has_contact(owner, viewer))
+    return bool(viewer and are_comrades(owner, viewer))
 
 
 def privacy_rule_payload(user):

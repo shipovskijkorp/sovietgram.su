@@ -39,11 +39,12 @@
             <button type="button" data-peer-timer="604800">1 неделя</button>
             <button type="button" data-peer-timer="2592000">1 месяц</button>
           </div>
-          <button type="button" id="userProfileMenuContact" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 9v6m-3-3h6"/></svg><span id="userProfileMenuContactLabel">Добавить контакт</span></button>
-          <button type="button" id="userProfileRenameContact" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 16 11-11 3 3L8 19H5v-3Zm8-8 3 3"/></svg><span>Изменить имя контакта</span></button>
+          <button type="button" id="userProfileMenuContact" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 9v6m-3-3h6"/></svg><span id="userProfileMenuContactLabel">Добавить в товарищи</span></button>
+          <button type="button" id="userProfileDeclineComrade" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg><span>Отклонить заявку</span></button>
+          <button type="button" id="userProfileRenameContact" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 16 11-11 3 3L8 19H5v-3Zm8-8 3 3"/></svg><span>Изменить имя для себя</span></button>
           <div class="tg-peer-alias-editor" id="userProfileAliasEditor" hidden>
             <label for="userProfileAliasInput">Имя (видно только вам)</label>
-            <input id="userProfileAliasInput" type="text" maxlength="100" autocomplete="off" placeholder="Имя контакта">
+            <input id="userProfileAliasInput" type="text" maxlength="100" autocomplete="off" placeholder="Имя для себя">
             <button type="button" id="userProfileAliasSave">Сохранить</button>
             <button type="button" id="userProfileAliasReset">Вернуть имя пользователя</button>
           </div>
@@ -95,7 +96,7 @@
             <small>День рождения</small>
           </div>
         </div>
-        <button class="tg-peer-row tg-peer-contact" id="userProfileContact" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 9v6m-3-3h6"/></svg><span id="userProfileContactLabel">Добавить в контакты</span></button>
+        <button class="tg-peer-row tg-peer-contact" id="userProfileContact" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 9v6m-3-3h6"/></svg><span id="userProfileContactLabel">Добавить в товарищи</span></button>
       </section>
 
       <details class="tg-peer-groups" id="userProfileCommonGroups" hidden>

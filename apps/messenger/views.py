@@ -56,6 +56,17 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.cache import never_cache
 
 from apps.accounts.multiaccount import account_slots
+from apps.accounts.comrades import (
+    ACTION_LABELS,
+    PERMISSION_LABELS,
+    accepted_comrade_ids,
+    blocked_peer_ids,
+    change_comradeship,
+    comrade_permissions,
+    comrade_rows,
+    may_request_comradeship,
+    row_state,
+)
 from apps.accounts.privacy import (
     AUTO_DELETE_CHOICES,
     INACTIVITY_CHOICES,
@@ -71,6 +82,7 @@ from apps.accounts.privacy import (
 from .platform_community import community_url, owner_access, scope_active, scoped_chat, scoped_member
 
 from .forms import CommunityForm, EditMessageForm, MessageForm
+from .group_adds import GROUP_ADD_REQUIRED, group_add_candidates
 from .media_processing import THUMBNAIL_VERSION, compress_image_upload, cached_thumbnail
 from PIL import Image
 from .community_permissions import (
@@ -96,7 +108,7 @@ from .models import (
     VoiceMessagePlayback,
 )
 from .models import ChannelPostView, MessageReaction, MessageSendReceipt
-from .contact_names import contact_aliases, contact_display_name, normalize_alias
+from .contact_names import contact_aliases, contact_display_name, normalize_alias, visible_aliases
 from .quotes import make_quote, resolve_quote
 from .todos import clean_due_date
 from .ratelimit import rate_limit
@@ -735,7 +747,7 @@ def _prepare_sidebar_chats(user, archived=False):
         .prefetch_related(Prefetch(
             "participants",
             queryset=User.objects.annotate(contact_alias_ui=Subquery(
-                Contact.objects.filter(owner=user, user_id=OuterRef("pk")).values("alias")[:1]
+                visible_aliases(user).filter(user_id=OuterRef("pk")).values("alias")[:1]
             )),
         ))
         .order_by(
@@ -962,16 +974,15 @@ def _account_slots_with_unread(request):
     return slots
 
 
-def _community_candidates(user):
-    candidates = list(
-        User.objects.filter(is_active=True)
-        .exclude(pk=user.pk)
-        .order_by("-last_seen_at", "username")[:200]
-    )
+def _community_candidates(user, query=""):
+    candidates = User.objects.all()
+    if query:
+        candidates = candidates.annotate(full_name=Concat("first_name", Value(" "), "last_name")).filter(
+            Q(username__icontains=query) | Q(full_name__icontains=query)
+        )
+    candidates = group_add_candidates(user, candidates).order_by("-last_seen_at", "username")[:200]
     visible = []
     for candidate in candidates:
-        if is_blocked_between(user, candidate):
-            continue
         if not privacy_allows(candidate, user, "invites"):
             continue
         candidate.presence_ui = _presence_text(candidate, user)
@@ -1061,6 +1072,8 @@ def _messenger_context(request, selected_chat=None, chat_messages=None, archived
         "community_candidates": _community_candidates(user),
         "community_create_url": reverse("messenger:create_community"),
         "settings_privacy_rules": privacy_rule_payload(user),
+        "settings_comrade_permissions": comrade_permissions(user),
+        "comrade_permission_labels": PERMISSION_LABELS,
         "settings_blocked_users": blocked_users_payload(user),
         "settings_sessions": active_sessions_payload(
             user,
@@ -1537,18 +1550,54 @@ def saved_messages(request):
 
 
 @login_required
+@never_cache
 @transaction.atomic
 def create_community(request):
     initial_type = request.GET.get("type")
     if initial_type not in {Chat.Type.GROUP, Chat.Type.CHANNEL}:
         initial_type = Chat.Type.GROUP
 
+    if request.method == "GET" and request.GET.get("candidates") == "1":
+        if request.GET.get("account_id") != str(request.user.pk):
+            return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
+        query = request.GET.get("q", "").strip().lstrip("@")[:150]
+        people = _community_candidates(request.user, query)
+        return JsonResponse({"ok": True, "results": [
+            {
+                "username": person.username,
+                "display_name": person.display_name,
+                "initials": person.initials,
+                "avatar_url": person.avatar_url_ui,
+                "presence": person.presence_ui,
+            }
+            for person in people
+        ]})
     if request.method != "POST":
         return redirect(f"{reverse('messenger:home')}?create={initial_type}")
+    if request.POST.get("account_id", str(request.user.pk)) != str(request.user.pk):
+        return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
 
     lock_identity_namespace()
     form = CommunityForm(request.POST, request.FILES)
-    if not form.is_valid():
+    users = []
+    comrade_ids = set()
+    if form.is_valid() and form.cleaned_data["type"] == Chat.Type.GROUP:
+        requested = form.cleaned_data["members"]
+        if requested:
+            comrade_ids = accepted_comrade_ids(request.user)
+            member_query = Q()
+            for username in requested:
+                member_query |= Q(username__iexact=username)
+            users = [
+                candidate
+                for candidate in group_add_candidates(
+                    request.user, User.objects.filter(member_query), comrade_ids=comrade_ids,
+                )
+                if privacy_allows(candidate, request.user, "invites")
+            ]
+            if len(users) != len(requested):
+                form.add_error("members", GROUP_ADD_REQUIRED + " Проверьте выбранных участников.")
+    if form.errors:
         if _wants_json(request):
             return JsonResponse(
                 {"ok": False, "errors": form.errors.get_json_data()},
@@ -1579,34 +1628,13 @@ def create_community(request):
         record_membership_event(chat, MembershipSource.CREATED)
 
         if chat.type == Chat.Type.GROUP:
-            requested = form.cleaned_data["members"]
-            member_query = Q()
-            for username in requested:
-                member_query |= Q(username__iexact=username)
-            users = (
-                list(
-                    User.objects.filter(member_query, is_active=True)
-                    .exclude(pk=request.user.pk)
-                )
-                if requested
-                else []
-            )
-            users = [
-                user
-                for user in users
-                if not is_blocked_between(request.user, user)
-                and privacy_allows(user, request.user, "invites")
-            ]
-            known_ids = set(Contact.objects.filter(
-                user=request.user, owner__in=users,
-            ).values_list("owner_id", flat=True))
             ChatParticipant.objects.bulk_create(
                 [
                     ChatParticipant(
                         chat=chat,
                         user=user,
                         role=ChatParticipant.Role.MEMBER,
-                        **invited_membership_defaults(request.user, user, user.pk in known_ids),
+                        **invited_membership_defaults(request.user, user, user.pk in comrade_ids),
                     )
                     for user in users
                 ],
@@ -1741,7 +1769,7 @@ def global_search(request):
             .exclude(pk=request.user.pk)
             .annotate(search_name=Concat(
                 Trim(Concat("first_name", Value(" "), "last_name")), Value(" "), "username", Value(" "),
-                Coalesce(Subquery(Contact.objects.filter(owner=request.user, user_id=OuterRef("pk"))
+                Coalesce(Subquery(visible_aliases(request.user).filter(user_id=OuterRef("pk"))
                                   .values("alias")[:1]), Value("")),
                 output_field=TextField(),
             ))
@@ -1935,43 +1963,45 @@ def global_search(request):
 @rate_limit("global_search")
 def contacts(request):
     query = request.GET.get("q", "").strip().lstrip("@")[:150]
-    contact_links = list(
-        Contact.objects.filter(owner=request.user, user__is_active=True)
-        .select_related("user")
-        .order_by("user__username")
-    )
-    contact_ids = {item.user_id for item in contact_links}
-    contact_links.sort(key=lambda item: (item.alias or item.user.display_name).casefold())
-    if query:
-        needle = query.casefold()
-        contact_links = [
-            item for item in contact_links
-            if any(needle in value.casefold() for value in (
-                item.user.username, item.alias, item.user.display_name
-            ))
-        ]
-    for item in contact_links:
-        item.display_name_ui = item.alias or item.user.display_name
-        item.avatar_url_ui = (
-            item.user.avatar_url
-            if item.user.avatar and privacy_allows(item.user, request.user, "profile_photo")
-            else ""
-        )
-        item.can_message_ui = (
-            not is_blocked_between(request.user, item.user)
-            and privacy_allows(item.user, request.user, "messages")
-        )
+    from types import SimpleNamespace
+
+    blocked_ids = blocked_peer_ids(request.user)
+    rows = comrade_rows(request.user).select_related("first", "second")
+    people = {"accepted": [], "incoming": [], "outgoing": []}
+    states = {}
+    aliases = contact_aliases(request.user)
+    needle = query.casefold()
+    for row in rows:
+        other = row.second if row.first_id == request.user.pk else row.first
+        if other.pk in blocked_ids:
+            continue
+        state = row_state(request.user, row)
+        states[other.pk] = state
+        alias = aliases.get(other.pk, "") if state == "accepted" else ""
+        if needle and not any(needle in value.casefold() for value in (other.username, alias, other.display_name)):
+            continue
+        people[state].append(SimpleNamespace(
+            user=other,
+            display_name_ui=alias or other.display_name,
+            avatar_url_ui=other.avatar_url
+            if other.avatar and privacy_allows(other, request.user, "profile_photo") else "",
+            can_message_ui=privacy_allows(other, request.user, "messages"),
+        ))
+    for links in people.values():
+        links.sort(key=lambda item: (item.display_name_ui.casefold(), item.user.username))
 
     user_results = []
     channel_results = []
     if query:
         user_results = list(
             User.objects.filter(is_active=True, username__icontains=query)
-            .exclude(pk__in=contact_ids | {request.user.pk})
+            .exclude(pk__in=states.keys() | {request.user.pk})
             .order_by("username")[:30]
         )
         for user in user_results:
             user.display_name_ui = user.display_name
+            user.comrade_state = "unavailable" if user.pk in blocked_ids else "none"
+            user.can_request_comrade = user.username.casefold() == needle and may_request_comradeship(request.user, user)
             user.avatar_url_ui = (
                 user.avatar_url
                 if user.avatar and privacy_allows(user, request.user, "profile_photo")
@@ -2005,7 +2035,9 @@ def contacts(request):
         request,
         "messenger/_contacts_results.html" if request.GET.get("fragment") == "1" else "messenger/contacts.html",
         {
-            "contacts": contact_links,
+            "contacts": people["accepted"],
+            "incoming_requests": people["incoming"],
+            "outgoing_requests": people["outgoing"],
             "query": query,
             "search_results": user_results,
             "channel_results": channel_results,
@@ -2014,36 +2046,58 @@ def contacts(request):
     )
 
 
+def _comrade_action(request, username, action):
+    if request.POST.get("account_id", str(request.user.pk)) != str(request.user.pk):
+        return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
+    target = get_object_or_404(User, username__iexact=username, is_active=True)
+    next_url = _safe_next(request, reverse("messenger:contacts"))
+    try:
+        state = change_comradeship(request.user, target, action)
+    except ValueError as error:
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": str(error)}, status=400)
+        messages.error(request, str(error))
+        return redirect(next_url)
+    message = ACTION_LABELS[action]
+    if _wants_json(request):
+        return JsonResponse({"ok": True, "message": message, "comrade_state": state, "is_contact": state == "accepted"})
+    messages.success(request, message)
+    return redirect(next_url)
+
+
 @login_required
 @require_POST
+@rate_limit("chat_list_action")
 def add_contact(request, username):
-    if request.POST.get("account_id", str(request.user.pk)) != str(request.user.pk):
-        return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
-    target = get_object_or_404(User, username__iexact=username, is_active=True)
-    if target.pk != request.user.pk:
-        Contact.objects.get_or_create(owner=request.user, user=target)
-
-    if _wants_json(request):
-        return JsonResponse({"ok": True, "is_contact": target.pk != request.user.pk})
-
-    if target.pk != request.user.pk:
-        messages.success(request, f"@{target.username} добавлен в контакты.")
-    return redirect(_safe_next(request, reverse("messenger:contacts")))
+    return _comrade_action(request, username, "request")
 
 
 @login_required
 @require_POST
+@rate_limit("chat_list_action")
+def accept_comrade(request, username):
+    return _comrade_action(request, username, "accept")
+
+
+@login_required
+@require_POST
+@rate_limit("chat_list_action")
+def decline_comrade(request, username):
+    return _comrade_action(request, username, "decline")
+
+
+@login_required
+@require_POST
+@rate_limit("chat_list_action")
+def cancel_comrade(request, username):
+    return _comrade_action(request, username, "cancel")
+
+
+@login_required
+@require_POST
+@rate_limit("chat_list_action")
 def remove_contact(request, username):
-    if request.POST.get("account_id", str(request.user.pk)) != str(request.user.pk):
-        return JsonResponse({"ok": False, "error": "Аккаунт изменился. Обновите страницу."}, status=409)
-    target = get_object_or_404(User, username__iexact=username, is_active=True)
-    Contact.objects.filter(owner=request.user, user=target).delete()
-
-    if _wants_json(request):
-        return JsonResponse({"ok": True, "is_contact": False})
-
-    messages.success(request, f"@{target.username} удалён из контактов.")
-    return redirect(_safe_next(request, reverse("messenger:contacts")))
+    return _comrade_action(request, username, "remove")
 
 
 @login_required
@@ -2057,11 +2111,12 @@ def rename_contact(request, username):
         alias = normalize_alias(request.POST.get("alias", ""))
     except ValueError as error:
         return JsonResponse({"ok": False, "error": str(error)}, status=400)
-    if target.pk == request.user.pk or not Contact.objects.filter(owner=request.user, user=target).update(alias=alias):
-        return JsonResponse({"ok": False, "error": "Сначала добавьте пользователя в контакты."}, status=404)
+    if target.pk not in accepted_comrade_ids(request.user):
+        return JsonResponse({"ok": False, "error": "Сначала добавьте пользователя в товарищи."}, status=404)
+    Contact.objects.update_or_create(owner=request.user, user=target, defaults={"alias": alias})
     response = JsonResponse({"ok": True, "contact_alias": alias,
                              "contact_name": alias or target.display_name,
-                             "message": "Имя контакта сохранено."})
+                             "message": "Имя товарища сохранено."})
     response["Cache-Control"] = "private, no-store"
     return response
 

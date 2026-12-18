@@ -5,7 +5,9 @@ from django.utils import timezone
 
 from .markdown import mentioned_usernames
 from .notifications import unread_messages
-from .models import Chat, ChatFolder, Contact
+from apps.accounts.comrades import accepted_comrade_ids
+
+from .models import Chat, ChatFolder
 
 CATEGORIES = ("contacts", "noncontacts", "groups", "channels", "saved")
 MAX_FOLDERS = 20
@@ -57,7 +59,7 @@ def matches_folder(folder, chat_id, category, archived, muted, unread, mentioned
 
 
 def decorate_folder_categories(chats, user, *, include_mentions=False):
-    contact_ids = set(Contact.objects.filter(owner=user).values_list("user_id", flat=True))
+    contact_ids = accepted_comrade_ids(user)
     candidates = {chat.pk for chat in chats
                   if include_mentions and chat.has_unread_ui and chat.is_muted_ui and not chat.is_archived_ui}
     mentions = set()
@@ -108,7 +110,7 @@ def keep_in_archive_for_folder(membership):
     folders = list(ChatFolder.objects.filter(owner=user))
     if not folders:
         return False
-    contact_ids = set(Contact.objects.filter(owner=user).values_list("user_id", flat=True))
+    contact_ids = accepted_comrade_ids(user)
     category = category_for_chat(membership.chat, user.pk, contact_ids)
     # Called for newly delivered incoming messages. The chat is unread now.
     return any(matches_folder(

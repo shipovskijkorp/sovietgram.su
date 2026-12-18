@@ -7,8 +7,9 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.comrades import change_comradeship
 from apps.accounts.models import User
-from .models import Chat, ChatParticipant, Contact, Message
+from .models import Chat, ChatParticipant, Message
 from .services import apply_archive_rules_on_new_message, get_or_create_direct_chat
 from .views import _prepare_sidebar_chats
 
@@ -193,12 +194,14 @@ class ArchiveControlTests(TestCase):
         self.assertTrue(self.member(self.first).is_archived)
         self.assertTrue(self.member(self.first).is_pinned)
 
-    def test_unsolicited_community_additions_are_archived_but_contacts_are_not(self):
+    def test_unsolicited_community_additions_are_archived_but_comrades_are_not(self):
         self.alice.archive_unknown_chats=True
         self.alice.save(update_fields=["archive_unknown_chats"])
         self.charlie.archive_unknown_chats=True
         self.charlie.save(update_fields=["archive_unknown_chats"])
-        Contact.objects.create(owner=self.charlie,user=self.bob)
+        change_comradeship(self.bob, self.charlie, "request")
+        change_comradeship(self.charlie, self.bob, "accept")
+        Message.objects.create(chat=self.first, sender=self.alice, text="Переписка")
         group=Chat.objects.create(type=Chat.Type.GROUP,title="Invitations")
         ChatParticipant.objects.create(chat=group,user=self.bob,role=ChatParticipant.Role.OWNER)
         self.client.force_login(self.bob)

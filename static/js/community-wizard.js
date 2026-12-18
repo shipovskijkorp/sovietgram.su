@@ -12,6 +12,8 @@
   const avatarInput = document.getElementById("communityAvatarInput");
   const avatarPreview = document.getElementById("communityAvatarPreview");
   const memberSearch = document.getElementById("communityMemberSearch");
+  const memberList = document.getElementById("communityMemberList");
+  const accountId = document.body.dataset.accountId || document.getElementById("sidebarChatTools")?.dataset.accountId;
   const selectedCount = document.getElementById("communitySelectedCount");
   const usernameField = document.getElementById("communityUsernameField");
   const usernameInput = document.getElementById("communityUsernameInput");
@@ -20,12 +22,15 @@
   const membersError = document.getElementById("communityMembersError");
   const privacyError = document.getElementById("communityPrivacyError");
   const steps = [...root.querySelectorAll("[data-community-step]")];
-  const memberRows = [...root.querySelectorAll("[data-member-row]")];
+  const selectedMembers = new Set();
+  const fallbackMembers = [...memberList?.childNodes || []].map((node) => node.cloneNode(true));
   const visibilityRadios = [...root.querySelectorAll('input[name="wizard_visibility"]')];
 
   let mode = "group";
   let avatarObjectUrl = "";
   let submitting = false;
+  let candidateRequest = null;
+  let candidateTimer = 0;
 
   function errorBox(step) {
     if (step === "members") return membersError;
@@ -58,21 +63,93 @@
     }, 0);
   }
 
-  function selectedMembers() {
-    return memberRows
-      .map((row) => row.querySelector('input[type="checkbox"]'))
-      .filter((input) => input?.checked)
-      .map((input) => input.value);
-  }
-
   function syncMemberCount() {
-    const selected = selectedMembers();
     if (selectedCount) {
-      selectedCount.textContent = selected.length
-        ? `${selected.length} выбрано`
+      selectedCount.textContent = selectedMembers.size
+        ? `${selectedMembers.size} выбрано`
         : "Никто не выбран";
     }
-    if (membersInput) membersInput.value = selected.join(",");
+    if (membersInput) membersInput.value = [...selectedMembers].join(",");
+  }
+
+  function cancelCandidateRequest() {
+    clearTimeout(candidateTimer);
+    candidateRequest?.abort();
+    candidateRequest = null;
+  }
+
+  function drawCandidates(people, query) {
+    if (!memberList) return;
+    const rows = people.map((person) => {
+      const row = document.createElement("label");
+      row.className = "community-member-row";
+      row.dataset.memberRow = "";
+      row.dataset.memberSearch = `${person.display_name} ${person.username}`.toLowerCase();
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.hidden = true;
+      checkbox.value = person.username;
+      checkbox.checked = selectedMembers.has(person.username);
+      const avatar = document.createElement(person.avatar_url ? "img" : "span");
+      if (person.avatar_url) {
+        avatar.src = person.avatar_url;
+        avatar.alt = "";
+      } else {
+        avatar.className = "community-member-row__avatar";
+        avatar.textContent = person.initials;
+      }
+      const copy = document.createElement("span");
+      copy.className = "community-member-row__copy";
+      const title = document.createElement("strong");
+      title.textContent = person.display_name;
+      const presence = document.createElement("small");
+      presence.textContent = person.presence;
+      copy.append(title, presence);
+      const check = document.createElement("span");
+      check.className = "community-member-row__check";
+      check.textContent = "✓";
+      row.append(checkbox, avatar, copy, check);
+      return row;
+    });
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "community-member-empty";
+      empty.textContent = query ? "Никого не найдено."
+        : "Тут появятся товарищи и люди, с которыми есть личная переписка.";
+      rows.push(empty);
+    }
+    memberList.replaceChildren(...rows);
+  }
+
+  async function fetchCandidates(query) {
+    if (!root.dataset.createUrl || !accountId || root.hidden || mode !== "group") return;
+    const request = new AbortController();
+    candidateRequest = request;
+    try {
+      const url = new URL(root.dataset.createUrl, window.location.origin);
+      url.searchParams.set("candidates", "1");
+      url.searchParams.set("account_id", accountId);
+      if (query) url.searchParams.set("q", query);
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        signal: request.signal,
+      });
+      const payload = await response.json();
+      if (candidateRequest !== request || request.signal.aborted) return;
+      if (response.status === 409) {
+        drawCandidates([], query);
+        selectedMembers.clear();
+        syncMemberCount();
+        setError("members", payload.error);
+      } else if (response.ok && payload.ok && Array.isArray(payload.results)) {
+        drawCandidates(payload.results, query);
+      }
+    } catch (_error) {
+      // The server-rendered list remains available when the refresh fails.
+    } finally {
+      if (candidateRequest === request) candidateRequest = null;
+    }
   }
 
   function resetAvatar() {
@@ -110,11 +187,9 @@
     visibilityRadios.forEach((radio) => {
       radio.checked = radio.value === "public";
     });
-    memberRows.forEach((row) => {
-      const checkbox = row.querySelector('input[type="checkbox"]');
-      if (checkbox) checkbox.checked = false;
-      row.hidden = false;
-    });
+    cancelCandidateRequest();
+    selectedMembers.clear();
+    memberList?.replaceChildren(...fallbackMembers.map((node) => node.cloneNode(true)));
 
     resetAvatar();
     syncMemberCount();
@@ -126,12 +201,14 @@
     reset(nextMode);
     root.hidden = false;
     document.body.classList.add("has-modal");
+    if (mode === "group") void fetchCandidates("");
   }
 
   function close() {
     if (submitting) return;
     root.hidden = true;
     document.body.classList.remove("has-modal");
+    cancelCandidateRequest();
     resetAvatar();
   }
 
@@ -186,9 +263,11 @@
     });
 
     try {
+      const values = new FormData(form);
+      if (accountId) values.set("account_id", accountId);
       const response = await fetch(root.dataset.createUrl, {
         method: "POST",
-        body: new FormData(form),
+        body: values,
         credentials: "same-origin",
         headers: { "X-Requested-With": "XMLHttpRequest" },
       });
@@ -196,7 +275,7 @@
       if (!response.ok || !payload.ok) {
         const target = payload.errors?.username ? "privacy" : step;
         if (target !== step) showStep(target);
-        setError(target, errorsToText(payload.errors));
+        setError(target, payload.error || errorsToText(payload.errors));
         return;
       }
       window.location.assign(payload.redirect_url);
@@ -230,10 +309,6 @@
     showStep(mode === "channel" ? "privacy" : "members");
   });
   document.getElementById("communityCreateGroup")?.addEventListener("click", () => {
-    if (!selectedMembers().length) {
-      setError("members", "Выберите хотя бы одного участника.");
-      return;
-    }
     submit("members");
   });
   document.getElementById("communityCreateChannel")?.addEventListener("click", () => {
@@ -251,14 +326,27 @@
     avatarPreview.replaceChildren(image);
   });
 
-  memberRows.forEach((row) => {
-    row.querySelector('input[type="checkbox"]')?.addEventListener("change", syncMemberCount);
+  memberList?.addEventListener("change", (event) => {
+    const checkbox = event.target;
+    if (!checkbox.matches('[data-member-row] input[type="checkbox"]')) return;
+    if (checkbox.checked && selectedMembers.size >= 100) {
+      checkbox.checked = false;
+      setError("members", "Можно выбрать не более 100 участников.");
+      return;
+    }
+    if (checkbox.checked) selectedMembers.add(checkbox.value);
+    else selectedMembers.delete(checkbox.value);
+    syncMemberCount();
+    setError("members");
   });
   memberSearch?.addEventListener("input", () => {
-    const query = memberSearch.value.trim().toLowerCase().replace(/^@/, "");
-    memberRows.forEach((row) => {
-      row.hidden = Boolean(query) && !(row.dataset.memberSearch || "").includes(query);
+    const query = memberSearch.value.trim().replace(/^@/, "");
+    const lower = query.toLowerCase();
+    memberList?.querySelectorAll("[data-member-row]").forEach((row) => {
+      row.hidden = Boolean(lower) && !(row.dataset.memberSearch || "").includes(lower);
     });
+    cancelCandidateRequest();
+    candidateTimer = window.setTimeout(() => void fetchCandidates(query), 180);
   });
   visibilityRadios.forEach((radio) => radio.addEventListener("change", syncPrivacy));
 

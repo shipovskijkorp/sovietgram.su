@@ -8,7 +8,12 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 
+def default_comrade_permissions():
+    return {"everyone": True, "mutual_comrades": True, "shared_groups": True, "shared_channels": True}
+
+
 class User(AbstractUser):
+    comrade_permissions = models.JSONField(default=default_comrade_permissions)
     class Theme(models.TextChoices):
         LIGHT = "light", "Светлая"
         DARK = "dark", "Тёмная"
@@ -48,7 +53,7 @@ class User(AbstractUser):
         default=False,
     )
     archive_unknown_chats = models.BooleanField(
-        "архивировать и отключать уведомления у новых чатов не из контактов",
+        "архивировать и отключать уведомления у новых чатов не от товарищей",
         default=False,
     )
     archive_in_main_menu = models.BooleanField(
@@ -261,4 +266,19 @@ class AccountIdentityReservation(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user"], condition=models.Q(kind="proposed"),
                                     name="sg_one_proposed_email_per_user"),
+        ]
+
+
+class Comradeship(models.Model):
+    # A canonical pair gives both directions one row and one unique constraint.
+    first = models.ForeignKey(User, on_delete=models.CASCADE, related_name="comradeships_first")
+    second = models.ForeignKey(User, on_delete=models.CASCADE, related_name="comradeships_second")
+    requested_by_first = models.BooleanField()
+    requested_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("first", "second"), name="accounts_unique_comrade_pair"),
+            models.CheckConstraint(condition=models.Q(first__lt=models.F("second")), name="accounts_ordered_comrade_pair"),
         ]

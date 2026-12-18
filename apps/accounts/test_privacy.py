@@ -128,6 +128,8 @@ class PrivacySettingsTests(TestCase):
             user=self.alice,
             role=ChatParticipant.Role.OWNER,
         )
+        dm = get_or_create_direct_chat(self.alice, self.bob)
+        Message.objects.create(chat=dm, sender=self.bob, text="Переписка")
         set_privacy_rule(self.bob, "invites", "nobody")
 
         self.client.force_login(self.alice)

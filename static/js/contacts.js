@@ -4,6 +4,7 @@
   const dialog = document.getElementById("contactsDialog");
   const input = document.getElementById("peopleSearchInput");
   const results = document.getElementById("contactsResults");
+  const filters = document.getElementById("contactsFilters");
   const scroll = document.getElementById("contactsScroll");
   const clear = document.getElementById("contactsClear");
   const error = document.getElementById("contactsError");
@@ -14,18 +15,45 @@
   let timer;
   let controller;
   let profileRequest;
-  let active = false;
+  let active = !dialog;
+  let selectedFilter = "all";
   let profileVisible = false;
   let restoreFocus;
   let refreshNeeded = false;
   let generation = 0;
-  let adding = false;
+  let actionPending = false;
   let closing = false;
 
   function showNotice(message = "") {
     notice.textContent = message;
     notice.hidden = !message;
   }
+
+  function renderFilters(query) {
+    filters.hidden = Boolean(query);
+    for (const button of filters.querySelectorAll("[data-contacts-filter]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.contactsFilter === selectedFilter));
+    }
+    for (const section of results.querySelectorAll("[data-contacts-section]")) {
+      section.hidden = !query && section.dataset.contactsSection !== selectedFilter;
+    }
+    if (!query) {
+      for (const badge of filters.querySelectorAll("[data-contacts-count]")) {
+        const count = results.querySelectorAll(`[data-contacts-section="${badge.dataset.contactsCount}"] li`).length;
+        badge.textContent = String(count);
+        badge.hidden = count === 0;
+      }
+    }
+  }
+
+  filters.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-contacts-filter]");
+    if (!button) return;
+    selectedFilter = button.dataset.contactsFilter;
+    showNotice();
+    renderFilters(input.value.trim());
+    scroll.scrollTop = 0;
+  });
 
   function cancelSearch() {
     window.clearTimeout(timer);
@@ -37,6 +65,7 @@
     const query = input.value.trim();
     const offset = scroll.scrollTop;
     clear.hidden = !query;
+    if (query) filters.hidden = true;
     error.hidden = true;
     results.inert = true;
     loading.hidden = !results.hidden && results.childElementCount > 0;
@@ -55,6 +84,7 @@
         if (!list || list.dataset.accountId !== accountId) throw new Error();
         if (search.signal.aborted) return;
         results.replaceChildren(list);
+        renderFilters(query);
         results.hidden = false;
         scroll.scrollTop = preserveScroll ? offset : 0;
         focus?.();
@@ -94,7 +124,8 @@
   });
   input.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" && !results.inert) {
-      const first = results.querySelector(".contact-list-row__identity:is(a, button)");
+      const first = results.querySelector("section:not([hidden]) .contact-list-row__identity:is(a, button)") ||
+        Array.from(results.querySelectorAll(".contact-list-row__identity:is(a, button)")).find(item => !item.closest("[hidden]"));
       if (first) {
         event.preventDefault();
         first.focus();
@@ -122,6 +153,61 @@
     input.select();
   });
 
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    queueSearch({ immediate: true });
+  });
+  renderFilters(input.value.trim());
+
+  const actionNotices = {
+    send: "Заявка отправлена.",
+    accept: "Пользователь добавлен в товарищи.",
+    decline: "Заявка отклонена.",
+    cancel: "Заявка отменена.",
+    remove: "Пользователь удалён из товарищей.",
+  };
+  results.addEventListener("submit", async (event) => {
+    const action = event.target.closest("form[data-comrade-action]");
+    if (!action) return;
+    event.preventDefault();
+    if (actionPending) return;
+    const type = action.dataset.comradeAction;
+    if (type === "remove" && !window.confirm("Удалить пользователя из товарищей?")) return;
+    actionPending = true;
+    const run = generation;
+    const button = action.querySelector("button");
+    button.disabled = true;
+    try {
+      const response = await fetch(action.action, {
+        method: "POST",
+        body: new FormData(action),
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || response.redirected || !payload.ok) {
+        throw new Error(payload.error || "Не удалось выполнить действие. Попробуйте ещё раз.");
+      }
+      void window.SovietgramSidebar?.refresh?.();
+      if (run !== generation) {
+        if (active && dialog?.open) queueSearch({ immediate: true, preserveScroll: true });
+        return;
+      }
+      showNotice(payload.message || actionNotices[type]);
+      if (input.value.trim()) input.focus();
+      else filters.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      queueSearch({ immediate: true, preserveScroll: true });
+    } catch (error) {
+      if (run === generation) {
+        showNotice(error.message);
+        button.disabled = false;
+        if (button.isConnected) button.focus({ preventScroll: true });
+      }
+    } finally {
+      actionPending = false;
+      button.disabled = false;
+    }
+  });
+
   if (!dialog || typeof dialog.showModal !== "function") return;
 
   function openContacts(trigger, { fromHistory = false, focusSearch = false } = {}) {
@@ -134,8 +220,10 @@
       history.pushState({ ...(history.state || {}), sovietgramContacts: true }, "");
     }
     input.value = "";
+    selectedFilter = "all";
     showNotice();
     results.replaceChildren();
+    renderFilters("");
     dialog.showModal();
     if (focusSearch) input.focus();
     queueSearch({ immediate: true });
@@ -188,42 +276,6 @@
   dialog.addEventListener("click", (event) => {
     if (backdropDown && event.target === dialog) requestClose();
     backdropDown = false;
-  });
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    queueSearch({ immediate: true });
-  });
-
-  results.addEventListener("submit", async (event) => {
-    const add = event.target.closest("form[data-contact-add]");
-    if (!add) return;
-    event.preventDefault();
-    if (adding) return;
-    adding = true;
-    const run = generation;
-    const button = add.querySelector("button");
-    button.disabled = true;
-    try {
-      const response = await fetch(add.action, {
-        method: "POST",
-        body: new FormData(add),
-        headers: { "X-Requested-With": "XMLHttpRequest" },
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok || !payload.is_contact) throw new Error();
-      if (run !== generation) {
-        if (active && dialog.open) queueSearch({ immediate: true, preserveScroll: true });
-        return;
-      }
-      showNotice("Контакт добавлен.");
-      input.focus();
-      queueSearch({ immediate: true, preserveScroll: true });
-    } catch (_error) {
-      if (run === generation) showNotice("Не удалось добавить контакт. Попробуйте ещё раз.");
-    } finally {
-      adding = false;
-      button.disabled = false;
-    }
   });
 
   results.addEventListener("click", async (event) => {

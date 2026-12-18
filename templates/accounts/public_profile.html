@@ -42,18 +42,15 @@
                 <button class="profile-action profile-action--primary" type="submit">Написать</button>
               </form>
               <a class="profile-action" href="{% url 'administration:submit_report' 'user' profile_user.pk %}">Пожаловаться</a>
-              {% if is_contact %}
-                <form method="post" action="{% url 'messenger:remove_contact' profile_user.username %}">
-                  {% csrf_token %}
-                  <input type="hidden" name="next" value="{{ request.path }}">
-                  <button class="profile-action" type="submit">Удалить из контактов</button>
-                </form>
-              {% else %}
-                <form method="post" action="{% url 'messenger:add_contact' profile_user.username %}">
-                  {% csrf_token %}
-                  <input type="hidden" name="next" value="{{ request.path }}">
-                  <button class="profile-action" type="submit">Добавить в контакты</button>
-                </form>
+              {% if comrade_state == 'accepted' %}
+                {% include 'accounts/_public_comrade_action.html' with action_url=remove_contact_url label='Удалить из товарищей' %}
+              {% elif comrade_state == 'incoming' %}
+                {% include 'accounts/_public_comrade_action.html' with action_url=accept_comrade_url label='Принять заявку' %}
+                {% include 'accounts/_public_comrade_action.html' with action_url=decline_comrade_url label='Отклонить заявку' %}
+              {% elif comrade_state == 'outgoing' %}
+                {% include 'accounts/_public_comrade_action.html' with action_url=cancel_comrade_url label='Отменить заявку' %}
+              {% elif can_request_comrade %}
+                {% include 'accounts/_public_comrade_action.html' with action_url=add_contact_url label='Добавить в товарищи' %}
               {% endif %}
             {% endif %}
           {% else %}

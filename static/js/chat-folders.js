@@ -1,9 +1,9 @@
 /* Personal folders: settings, editor, selection screens and membership. */
 (() => {
-  const categories = {contacts:"Контакты",noncontacts:"Не из контактов",groups:"Группы",channels:"Каналы",bots:"Боты",saved:"Избранное"};
+  const categories = {contacts:"Товарищи",noncontacts:"Не товарищи",groups:"Группы",channels:"Каналы",bots:"Боты",saved:"Избранное"};
   const flags = {exclude_muted:"Без уведомлений",exclude_read:"Прочитанные",exclude_archived:"В архиве"};
   const fallbackIcons = ["","📁","💬","👤","👥","📢","⭐","🆕","✅","💼","🎮","💡","🔔","🔖","🏠"];
-  const iconLabels = ["По умолчанию","Папка","Чат","Контакты","Группа","Канал","Звезда","Новое","Галочка","Работа","Игры","Идея","Уведомления","Закладка","Дом"];
+  const iconLabels = ["По умолчанию","Папка","Чат","Товарищи","Группа","Канал","Звезда","Новое","Галочка","Работа","Игры","Идея","Уведомления","Закладка","Дом"];
   const colorLabels = ["Красный","Оранжевый","Коричневый","Зелёный","Бирюзовый","Синий","Фиолетовый"];
   const LIMIT_CHATS = 200;
   function modeOf(folder, id) {

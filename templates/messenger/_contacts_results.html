@@ -1,21 +1,55 @@
 {% load community_access %}
 <div data-contacts-results data-account-id="{{ request.user.pk }}">
-  {% if contacts %}
-    {% if query %}<h2 class="contacts-section-title">Мои контакты</h2>{% endif %}
-    <ul class="contact-list" aria-label="Мои контакты">
-      {% for contact in contacts %}
-        {% include 'messenger/_contact_row.html' with person=contact.user display_name=contact.display_name_ui avatar=contact.avatar_url_ui can_message=contact.can_message_ui saved=True %}
-      {% endfor %}
-    </ul>
-  {% elif not query %}
-    <p class="people-empty contacts-empty"><strong>Пока нет контактов</strong><span>Найдите человека по @username и добавьте его в список.</span></p>
+  {% if contacts or not query %}
+    <section data-contacts-section="all">
+    {% if contacts %}
+      <h2 class="contacts-section-title">Мои товарищи</h2>
+      <ul class="contact-list" aria-label="Мои товарищи">
+        {% for contact in contacts %}
+          {% include 'messenger/_contact_row.html' with person=contact.user display_name=contact.display_name_ui avatar=contact.avatar_url_ui can_message=contact.can_message_ui state='accepted' %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="people-empty contacts-empty"><strong>Пока нет товарищей</strong><span>Найдите человека по @ID и отправьте заявку.</span></p>
+    {% endif %}
+    </section>
+  {% endif %}
+
+  {% if incoming_requests or not query %}
+    <section data-contacts-section="incoming">
+    {% if incoming_requests %}
+      <h2 class="contacts-section-title">Входящие заявки</h2>
+      <ul class="contact-list" aria-label="Входящие заявки">
+        {% for item in incoming_requests %}
+          {% include 'messenger/_contact_row.html' with person=item.user display_name=item.display_name_ui avatar=item.avatar_url_ui state='incoming' %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="people-empty contacts-empty">Нет входящих заявок.</p>
+    {% endif %}
+    </section>
+  {% endif %}
+
+  {% if outgoing_requests or not query %}
+    <section data-contacts-section="outgoing">
+    {% if outgoing_requests %}
+      <h2 class="contacts-section-title">Исходящие заявки</h2>
+      <ul class="contact-list" aria-label="Исходящие заявки">
+        {% for item in outgoing_requests %}
+          {% include 'messenger/_contact_row.html' with person=item.user display_name=item.display_name_ui avatar=item.avatar_url_ui state='outgoing' %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="people-empty contacts-empty">Нет исходящих заявок.</p>
+    {% endif %}
+    </section>
   {% endif %}
 
   {% if search_results %}
     <h2 class="contacts-section-title">Другие пользователи</h2>
     <ul class="contact-list" aria-label="Другие пользователи">
       {% for person in search_results %}
-        {% include 'messenger/_contact_row.html' with display_name=person.display_name_ui avatar=person.avatar_url_ui can_message=person.can_message_ui saved=False %}
+        {% include 'messenger/_contact_row.html' with display_name=person.display_name_ui avatar=person.avatar_url_ui can_message=person.can_message_ui state=person.comrade_state %}
       {% endfor %}
     </ul>
   {% endif %}
@@ -45,7 +79,7 @@
     </ul>
   {% endif %}
 
-  {% if query and not contacts and not search_results and not channel_results %}
+  {% if query and not contacts and not search_results and not channel_results and not incoming_requests and not outgoing_requests %}
     <p class="people-empty contacts-empty"><strong>Ничего не найдено</strong><span>Проверьте имя пользователя или попробуйте другой запрос.</span></p>
   {% endif %}
 </div>

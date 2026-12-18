@@ -162,7 +162,7 @@ const userProfileContact = document.getElementById("userProfileContact");
 const peerProfileElements = Object.fromEntries([
   "Mute", "MuteLabel", "MuteMenu", "Unmute", "More", "MoreMenu", "AutoDelete",
   "AutoDeleteLabel", "TimerOptions", "MenuContact", "MenuContactLabel", "ContactLabel",
-  "RenameContact", "AliasEditor", "AliasInput", "AliasSave", "AliasReset", "OriginalNameRow", "OriginalName",
+  "DeclineComrade", "RenameContact", "AliasEditor", "AliasInput", "AliasSave", "AliasReset", "OriginalNameRow", "OriginalName",
   "Protection", "ProtectionLabel", "CopyLink", "Report", "Block", "BlockSection",
   "BlockLabel", "MenuBlock", "MenuBlockLabel", "CommonGroups", "CommonGroupsLabel", "CommonGroupsList",
 ].map(key => [key, document.getElementById("userProfile" + key)]));
@@ -423,7 +423,9 @@ async function refreshProfilePresence() {
     if (!openedProfile.is_self) {
       for (const key of ["bio", "birthday", "birthday_display", "start_chat_url", "is_blocked",
         "blocked_by_me", "direct_chat", "common_groups", "report_url", "block_url",
-        "contact_alias", "contact_name", "rename_contact_url", "display_name"]) {
+        "contact_alias", "contact_name", "rename_contact_url", "display_name", "comrade_state",
+        "can_request_comrade", "add_contact_url", "remove_contact_url", "accept_comrade_url",
+        "decline_comrade_url", "cancel_comrade_url"]) {
         if (Object.prototype.hasOwnProperty.call(fresh, key)) openedProfile[key] = fresh[key];
       }
       renderPeerProfileDetails(openedProfile);
@@ -750,17 +752,31 @@ function togglePeerProfileMenu(key) {
   }
 }
 
+function peerComradeAction(profile) {
+  switch (profile.comrade_state) {
+    case "accepted": return [profile.remove_contact_url, "Удалить из товарищей"];
+    case "incoming": return [profile.accept_comrade_url, "Принять заявку"];
+    case "outgoing": return [profile.cancel_comrade_url, "Отменить заявку"];
+    case "none":
+      if (profile.can_request_comrade) return [profile.add_contact_url, "Добавить в товарищи"];
+      break;
+  }
+  return ["", ""];
+}
+
 function renderPeerProfileActions(profile) {
   const e = peerProfileElements;
   const foreign = !profile.is_self;
   const direct = foreign ? profile.direct_chat : null;
-  const showContact = foreign && Boolean(profile.is_contact ? profile.remove_contact_url : profile.add_contact_url);
+  const [contactUrl, contactText] = peerComradeAction(profile);
+  const showContact = foreign && Boolean(contactUrl);
+  if (e.DeclineComrade) e.DeclineComrade.hidden =
+    !foreign || profile.comrade_state !== "incoming" || !profile.decline_comrade_url;
   if (foreign && userProfileName) userProfileName.textContent = profile.contact_alias || profile.display_name || profile.username || "";
   if (e.OriginalNameRow) e.OriginalNameRow.hidden = !foreign || !profile.contact_alias || profile.contact_alias === profile.display_name;
   if (e.OriginalName) e.OriginalName.textContent = foreign ? profile.display_name || "" : "";
   if (e.RenameContact) e.RenameContact.hidden = !foreign || !profile.is_contact || !profile.rename_contact_url;
   if (!profile.is_contact && e.AliasEditor) e.AliasEditor.hidden = true;
-  const contactText = profile.is_contact ? "Удалить контакт" : "Добавить в контакты";
   const blockText = profile.blocked_by_me ? "Разблокировать" : "Заблокировать";
   if (userProfileActions) userProfileActions.hidden = !foreign;
   if (userProfileMessage) userProfileMessage.hidden = !foreign || !(direct?.url || profile.start_chat_url);
@@ -1431,17 +1447,20 @@ async function runPeerProfileAction(url, values, onSuccess) {
   }
 }
 
-function changePeerProfileContact() {
-  if (!openedProfile) return;
-  const removing = Boolean(openedProfile.is_contact);
-  if (removing && !window.confirm("Удалить пользователя из контактов?")) return;
-  void runPeerProfileAction(removing ? openedProfile.remove_contact_url : openedProfile.add_contact_url,
-    {}, (payload, target) => {
-      target.is_contact = Boolean(payload.is_contact);
-      if (!target.is_contact) target.contact_alias = "";
-      document.dispatchEvent(new Event("sovietgram:contacts-changed"));
-      void window.SovietgramSidebar?.refresh?.();
-    });
+function changePeerProfileContact(declining = false) {
+  const profile = openedProfile;
+  if (!profile) return;
+  const [actionUrl] = peerComradeAction(profile);
+  if (!declining && profile.comrade_state === "accepted" &&
+      !window.confirm("Удалить пользователя из товарищей?")) return;
+  const url = declining && profile.comrade_state === "incoming" ? profile.decline_comrade_url : actionUrl;
+  void runPeerProfileAction(url, {}, (payload, target) => {
+    target.comrade_state = payload.comrade_state;
+    target.is_contact = Boolean(payload.is_contact);
+    if (!target.is_contact) target.contact_alias = "";
+    document.dispatchEvent(new Event("sovietgram:contacts-changed"));
+    void window.SovietgramSidebar?.refresh?.();
+  });
 }
 
 function renamePeerContact(reset = false) {
@@ -1464,7 +1483,12 @@ function changePeerProfileBlock() {
     action: blocking ? "block" : "unblock", username: openedProfile.username,
   }, (_payload, target) => {
     target.blocked_by_me = blocking;
-    if (blocking) target.start_chat_url = "";
+    if (blocking) {
+      target.start_chat_url = "";
+      target.comrade_state = "unavailable";
+      target.is_contact = false;
+      target.contact_alias = "";
+    }
     document.dispatchEvent(new Event("sovietgram:contacts-changed"));
     const conversation = document.querySelector(".conversation--chat");
     if (String(target.direct_chat?.id) === conversation?.dataset.chatId) window.location.reload();
@@ -1497,8 +1521,9 @@ function changePeerChatSetting(values) {
   });
 }
 
-userProfileContact?.addEventListener("click", changePeerProfileContact);
-peerProfileElements.MenuContact?.addEventListener("click", changePeerProfileContact);
+userProfileContact?.addEventListener("click", () => changePeerProfileContact());
+peerProfileElements.MenuContact?.addEventListener("click", () => changePeerProfileContact());
+peerProfileElements.DeclineComrade?.addEventListener("click", () => changePeerProfileContact(true));
 peerProfileElements.RenameContact?.addEventListener("click", () => {
   if (!openedProfile?.is_contact) return;
   const {AliasEditor, AliasInput} = peerProfileElements;

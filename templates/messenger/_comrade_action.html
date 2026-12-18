@@ -1,0 +1,12 @@
+<form method="post" data-comrade-action="{{ action }}" action="{{ action_url }}">
+  {% csrf_token %}
+  <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+  <button class="contacts-icon contacts-action--{{ action }}" type="submit" aria-label="{{ label }}: @{{ person.username }}" title="{{ label }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      {% if action == 'accept' %}<path d="m5 12 4 4L19 6"/>
+      {% elif action == 'send' %}<path d="M12 5v14M5 12h14"/>
+      {% elif action == 'remove' %}<path d="M5 12h14"/>
+      {% else %}<path d="m6 6 12 12M18 6 6 18"/>{% endif %}
+    </svg>
+  </button>
+</form>

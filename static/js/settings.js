@@ -43,6 +43,7 @@
     blocked: "Заблокированные пользователи",
     sessions: "Активные сеансы",
     "privacy-rule": "Конфиденциальность",
+    "comrade-permissions": "Заявки в товарищи",
     "privacy-exceptions": "Исключения",
     inactive: "Удаление аккаунта",
     "auto-delete": "Автоудаление сообщений",
@@ -59,6 +60,7 @@
     blocked: "privacy",
     sessions: "privacy",
     "privacy-rule": "privacy",
+    "comrade-permissions": "privacy",
     "privacy-exceptions": "privacy-rule",
     inactive: "privacy",
     "auto-delete": "privacy",
@@ -393,6 +395,64 @@
       setSaving(setting, false);
     }
   }
+
+  const comradeForm = root.querySelector("#comradePermissionsForm");
+  const comradeControls = [...(comradeForm?.querySelectorAll('input[type="checkbox"]') || [])];
+  let comradePermissions = parseJsonScript("settingsComradePermissions", {});
+  let comradeFormBusy = false;
+  let comradeFormChanged = false;
+
+  function syncComradeSummary() {
+    const summary = root.querySelector("#comradePermissionSummary");
+    if (!summary) return;
+    const enabled = Object.values(comradePermissions).filter(Boolean).length;
+    summary.textContent = comradePermissions.everyone ? "Все" : enabled ? "По общим связям" : "Никто";
+  }
+
+  function showComradeControls() {
+    for (const control of comradeControls) {
+      control.checked = comradePermissions[control.name] === true;
+      control.disabled = comradeFormBusy || (control.name !== "everyone" && comradePermissions.everyone === true);
+    }
+    const save = comradeForm?.querySelector('[type="submit"]');
+    if (save) save.disabled = comradeFormBusy;
+    syncComradeSummary();
+  }
+
+  comradeForm?.addEventListener("change", (event) => {
+    comradeFormChanged = true;
+    if (event.target.name !== "everyone") return;
+    for (const control of comradeControls) {
+      if (control === event.target) continue;
+      if (event.target.checked) control.checked = true;
+      control.disabled = event.target.checked;
+    }
+  });
+
+  comradeForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (comradeFormBusy) return;
+    const permissions = Object.fromEntries(comradeControls.map((control) => [control.name, control.checked]));
+    comradeFormBusy = true;
+    for (const control of comradeForm.elements) control.disabled = true;
+    try {
+      const payload = await post({
+        action: "comrade_permissions",
+        account_id: root.dataset.accountId || "",
+        permissions: JSON.stringify(permissions),
+      });
+      comradePermissions = payload.comrade_permissions;
+      showStatus("Сохранено");
+    } catch (error) {
+      showStatus(error.message, true);
+    } finally {
+      comradeFormBusy = false;
+      comradeFormChanged = false;
+      showComradeControls();
+    }
+  });
+
+  showComradeControls();
 
   function privacyLabel(rule) {
     if (!rule) return "";
@@ -800,6 +860,11 @@
       if (!response.ok) return;
       const payload = await response.json();
       if (!payload.ok || settingsRevision !== revision || settingsMutationCount || root.hidden) return;
+
+      if (payload.comrade_permissions && String(payload.account_id) === root.dataset.accountId && !comradeFormChanged && !comradeFormBusy) {
+        comradePermissions = payload.comrade_permissions;
+        showComradeControls();
+      }
 
       if (payload.rules && typeof payload.rules === "object") {
         privacyRules = payload.rules;
