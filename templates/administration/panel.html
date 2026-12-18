@@ -98,3 +98,6 @@
   </main>
 </div>
 {% endblock %}
+{% block extra_scripts %}
+  {% if account_security %}<script src="{% static 'js/account-security-history.js' %}?v={{ static_version }}"></script>{% endif %}
+{% endblock %}

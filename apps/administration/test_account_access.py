@@ -92,6 +92,26 @@ class AccountAccessTests(TestCase):
         self.assertFalse(SecurityEvent.objects.filter(pk=expired.pk).exists())
         self.assertTrue(SecurityEvent.objects.filter(pk=recent.pk).exists())
 
+    def test_history_fragment_preserves_permissions_and_only_renders_requested_events(self):
+        SecurityEvent.objects.create(user=self.target, kind="login", device="PRIVATE-LOGIN")
+        SecurityEvent.objects.create(user=self.target, kind="email_change",
+                                     previous_email="old@example.org", new_email=self.target.email)
+        headers = {"X-Account-Security": "events"}
+        response = self.staff.get(self.history(), {"section": "email"}, headers=headers)
+        self.assertContains(response, 'data-security-events="email"')
+        self.assertContains(response, "old@example.org")
+        for value in ("PRIVATE-LOGIN", "Сброс пароля", "csrfmiddlewaretoken", "<html"):
+            self.assertNotContains(response, value)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("X-Account-Security", response["Vary"])
+        self.assertEqual(Client().get(self.history(), headers=headers).status_code, 302)
+        member = Client()
+        member.force_login(self.peer)
+        self.assertEqual(member.get(self.history(), headers=headers).status_code, 403)
+        User.objects.filter(pk=self.peer.pk).update(platform_role="moderator")
+        self.assertEqual(member.get(self.history(), headers=headers).status_code, 403)
+        self.assertEqual(self.staff.get(self.history(self.actor), headers=headers).status_code, 403)
+
     def test_busy_account_keeps_full_date_window_and_credential_history(self):
         for kind in (SecurityEvent.Kind.LOGIN, SecurityEvent.Kind.PASSWORD):
             SecurityEvent.objects.bulk_create(

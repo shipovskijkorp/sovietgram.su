@@ -13,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
+from django.views.decorators.vary import vary_on_headers
 
 from apps.accounts.identity import lock_identity_namespace, proposed_email
 from apps.accounts.models import User
@@ -140,9 +141,20 @@ def _user_panel(request, target, *, identity_form=None, reset_form=None, status_
 
 @panel_permission("users")
 @require_GET
+@vary_on_headers("X-Account-Security")
 def user_detail(request, pk):
     valid_id(pk)
-    return _user_panel(request, get_object_or_404(User, pk=pk))
+    target = get_object_or_404(User, pk=pk)
+    if request.headers.get("X-Account-Security") == "events":
+        from .account_access import account_security_context
+
+        security = account_security_context(request, target)
+        if security is None:
+            raise PermissionDenied
+        return render(request, "administration/_account_security_events.html", {
+            "target": target, "security": security,
+        })
+    return _user_panel(request, target)
 
 
 @panel_permission("users")

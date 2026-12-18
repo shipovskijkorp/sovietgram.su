@@ -6,48 +6,8 @@
     {% endfor %}
   </nav>
 
-  {% if security.section == 'email' %}
-    <p>Текущая почта: <strong>{{ target.email|default:"Не указана" }}</strong>{% if target.email_verified_at %}, подтверждена {{ target.email_verified_at|date:"d.m.Y H:i" }}{% elif target.email %}, не подтверждена{% endif %}.</p>
-  {% endif %}
-
-  {% if security.events %}
-    <div class="platform-table-wrap">
-      <table class="platform-security-table">
-        <thead><tr><th scope="col">Дата и время</th>
-          {% if security.section == 'logins' %}<th scope="col">Браузер и система</th>
-          {% elif security.section == 'email' %}<th scope="col">Прежний адрес</th><th scope="col">Новый адрес</th>
-          {% else %}<th scope="col">Действие</th>{% endif %}
-        </tr></thead>
-        <tbody>
-          {% for row in security.events %}
-          <tr>
-            <td><time datetime="{{ row.created_at|date:'c' }}">{{ row.created_at|date:"d.m.Y H:i:s" }}</time></td>
-            {% if security.section == 'logins' %}
-              <td>{{ row.device_summary }}{% if row.device and row.device != row.device_summary %}
-                <details class="platform-security-device"><summary>Строка браузера</summary><small>{{ row.device }}</small></details>
-              {% endif %}</td>
-            {% elif security.section == 'email' %}
-              <td>{{ row.previous_email|default:"Не записан" }}</td><td>{{ row.new_email|default:"Не записан" }}</td>
-            {% else %}<td>{{ row.get_kind_display }}</td>{% endif %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% if security.events.paginator.num_pages > 1 %}
-      <nav class="platform-pagination" aria-label="Страницы истории">
-        {% if security.events.has_previous %}<a href="?section={{ security.section }}&amp;page={{ security.events.previous_page_number }}#account-security">Назад</a>{% endif %}
-        <span>{{ security.events.number }} / {{ security.events.paginator.num_pages }}</span>
-        {% if security.events.has_next %}<a href="?section={{ security.section }}&amp;page={{ security.events.next_page_number }}#account-security">Вперёд</a>{% endif %}
-      </nav>
-    {% endif %}
-  {% else %}
-    <p class="platform-security-empty">
-      {% if security.section == 'logins' %}За последние 90 дней нет записей о входах.
-      {% elif security.section == 'email' %}Нет записей о смене почты.
-      {% else %}Нет записей о смене или сбросе пароля.{% endif %}
-    </p>
-  {% endif %}
+  <p data-security-history-error role="status" hidden></p>
+  {% include 'administration/_account_security_events.html' %}
 </section>
 <section id="account-security-reset" class="platform-section platform-security-reset" aria-labelledby="account-security-reset-heading">
   <h2 id="account-security-reset-heading">Сброс пароля</h2>
