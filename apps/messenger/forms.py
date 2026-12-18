@@ -6,6 +6,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from PIL import Image, UnidentifiedImageError
 
+from apps.accounts.identity import unavailable
+
 from .models import Chat
 
 
@@ -392,6 +394,8 @@ class CommunityForm(forms.Form):
                 "Адрес: минимум 5 символов, только буквы, цифры и подчёркивание."
             )
         User = get_user_model()
+        if unavailable(username):
+            raise forms.ValidationError("Этот адрес недоступен.")
         if Chat.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("Этот адрес уже занят другим чатом.")
         if User.objects.filter(username__iexact=username).exists():

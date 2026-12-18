@@ -10,6 +10,7 @@ from django.contrib.auth import HASH_SESSION_KEY, login, logout, update_session_
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -41,6 +42,7 @@ from .emoji_status import visible_status
 from .security_events import record_event
 from .two_factor import verify_factor_locked
 from .login_factor import begin_login_factor, clear_login_factor
+from .identity import lock_identity_namespace, show_login_notices
 from .multiaccount import (
     activate_account,
     add_authenticated_account,
@@ -66,12 +68,28 @@ from .privacy import (
 logger = logging.getLogger(__name__)
 
 
-def _register_pending_user(request, form):
-    """Create an inactive account and send a confirmation link."""
+def _save_registration(form):
+    if not form.is_valid():
+        return None
     user = form.save(commit=False)
-    user.is_active = False
-    user.email_verification_sent_at = timezone.now()
-    user.save()
+    if settings.SOVIETGRAM_REQUIRE_EMAIL_VERIFICATION:
+        user.is_active = False
+        user.email_verification_sent_at = timezone.now()
+    with transaction.atomic():
+        lock_identity_namespace()
+        for field in ("username", "email"):
+            try:
+                getattr(form, f"clean_{field}")()
+            except ValidationError as error:
+                form.add_error(field, error)
+        if form.errors:
+            return None
+        user.save()
+    return user
+
+
+def _send_registration_confirmation(request, user):
+    """Send only after the registration and identifier claims have committed."""
     request.session["pending_verification_email"] = user.email
     try:
         send_verification_email(request, user)
@@ -225,6 +243,8 @@ class SovietgramLoginView(LoginView):
         remember_current_account(self.request)
         remember_session_device(self.request)
         record_event(self.request, self.request.user, SecurityEvent.Kind.LOGIN)
+        user = form.get_user()
+        show_login_notices(self.request, user, getattr(user, "used_old_identifier", False))
         return response
 
 
@@ -298,11 +318,10 @@ def register(request):
         return redirect("messenger:home")
 
     form = RegisterForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and (user := _save_registration(form)):
         if settings.SOVIETGRAM_REQUIRE_EMAIL_VERIFICATION:
-            _register_pending_user(request, form)
+            _send_registration_confirmation(request, user)
             return redirect("accounts:verification_pending")
-        user = form.save()
         login(request, user, backend="apps.accounts.backends.EmailOrUsernameBackend")
         remember_current_account(request)
         remember_session_device(request)
@@ -346,16 +365,16 @@ def add_account(request):
         remember_session_device(request)
         record_event(request, user, SecurityEvent.Kind.LOGIN)
         messages.success(request, f"Аккаунт @{user.username} добавлен.")
+        show_login_notices(request, user, getattr(user, "used_old_identifier", False))
         return redirect("messenger:home")
 
-    if request.method == "POST" and mode == "register" and register_form.is_valid():
+    if request.method == "POST" and mode == "register" and (user := _save_registration(register_form)):
         if settings.SOVIETGRAM_REQUIRE_EMAIL_VERIFICATION:
             remember_current_account(request)
-            _register_pending_user(request, register_form)
+            _send_registration_confirmation(request, user)
             # Preserve the authenticated account; the new, inactive account
             # must not be eligible for multi-account switching.
             return redirect("accounts:verification_pending")
-        user = register_form.save()
         add_authenticated_account(request, user, backend)
         remember_session_device(request)
         messages.success(request, f"Аккаунт @{user.username} создан и добавлен.")
@@ -389,8 +408,15 @@ def switch_account(request, user_id):
 @transaction.atomic
 def profile(request):
     # Serialize replacement and deletion of the profile image.
+    if request.method == "POST":
+        lock_identity_namespace()
     profile_user = (User.objects.select_for_update().get(pk=request.user.pk)
                     if request.method == "POST" else request.user)
+    if request.method == "POST":
+        if not constant_time_compare(
+            str(request.session.get(HASH_SESSION_KEY, "")), profile_user.get_session_auth_hash(),
+        ):
+            return redirect("accounts:login")
     old_avatar_name = profile_user.avatar.name if profile_user.avatar else ""
     old_avatar_storage = profile_user.avatar.storage if profile_user.avatar else None
     wants_json = request.headers.get("x-requested-with") == "XMLHttpRequest"

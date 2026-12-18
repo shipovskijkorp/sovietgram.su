@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
 from django.db import transaction
 
+from .identity import alias_owner_id, identifier_key, normalize
 from .lifecycle import delete_user_account
 from .privacy import account_expired_for_inactivity
 from .two_factor import verify_factor_locked
@@ -34,15 +35,21 @@ class EmailOrUsernameBackend(ModelBackend):
         user = UserModel._default_manager.filter(username__iexact=identifier).first()
         if user is None:
             user = UserModel._default_manager.filter(email__iexact=identifier).first()
-        if user is None:
+        user_id = user.pk if user is not None else alias_owner_id(identifier)
+        if user_id is None:
             UserModel().set_password(password)
             return None
-        user = UserModel._default_manager.select_for_update().filter(pk=user.pk).first()
+        user = UserModel._default_manager.select_for_update().filter(pk=user_id).first()
         if user is None or not user.check_password(password):
+            return None
+        old_identifier = normalize(identifier) not in {normalize(user.username), normalize(user.email)}
+        if old_identifier and alias_owner_id(identifier) != user.pk:
             return None
         if account_expired_for_inactivity(user):
             delete_user_account(user)
             return None
         if not self.user_can_authenticate(user):
             return None
+        user.login_identifier_key = identifier_key(identifier)
+        user.used_old_identifier = old_identifier
         return user

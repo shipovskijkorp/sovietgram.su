@@ -2,21 +2,25 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, Q, Value, When
 from django.http import Http404, HttpResponseBadRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from apps.accounts.identity import lock_identity_namespace, proposed_email
 from apps.accounts.models import User
 from apps.messenger.models import Chat, ChatInviteLink, ChatJoinRequest, ChatParticipant, Message
 from apps.messenger.community_permissions import is_banned
 from apps.messenger.services import delete_message_content
 
+from .identity import AccountIdentityForm, change_identity
 from .models import PlatformAudit, PlatformReport
 from .permissions import check_locked_actor, panel_permission, permits
 
@@ -24,7 +28,7 @@ COLLECTIVES = (Chat.Type.GROUP, Chat.Type.CHANNEL)
 MAX_ID = 9223372036854775807
 
 
-def panel(request, screen, **context):
+def panel(request, screen, *, status_code=200, **context):
     return render(request, "administration/panel.html", {
         "screen": screen,
         "can_users": permits(request.user, "users"),
@@ -33,7 +37,7 @@ def panel(request, screen, **context):
         "can_roles": permits(request.user, "roles"),
         "can_operations": permits(request.user, "operations"),
         **context,
-    })
+    }, status=status_code)
 
 
 def page(request, queryset):
@@ -115,14 +119,67 @@ def users(request):
     return panel(request, "users", rows=page(request, rows), q=q, status=status)
 
 
+def _can_edit_identity(actor, target):
+    return actor.pk != target.pk and ordinary(target) and target.is_active and not target.platform_suspended_at
+
+
+def _user_panel(request, target, *, identity_form=None, status_code=200):
+    can_edit = _can_edit_identity(request.user, target)
+    return panel(
+        request, "user", status_code=status_code, target=target, ordinary=ordinary(target),
+        can_assign=permits(request.user, "roles") and target.pk != request.user.pk
+        and target.platform_role != "owner" and not target.is_staff and not target.is_superuser,
+        reports_count=PlatformReport.objects.filter(kind="user", target_id=target.pk).count(),
+        identity_form=(identity_form if identity_form is not None else AccountIdentityForm()) if can_edit else None,
+        identity_proposal=proposed_email(target) if can_edit else None,
+    )
+
+
 @panel_permission("users")
 @require_GET
 def user_detail(request, pk):
     valid_id(pk)
-    target = get_object_or_404(User, pk=pk)
-    return panel(request, "user", target=target, ordinary=ordinary(target),
-        can_assign=permits(request.user, "roles") and target.pk != request.user.pk and target.platform_role != "owner" and not target.is_staff and not target.is_superuser,
-        reports_count=PlatformReport.objects.filter(kind="user", target_id=pk).count())
+    return _user_panel(request, get_object_or_404(User, pk=pk))
+
+
+@panel_permission("users")
+@require_POST
+@csrf_protect
+@sensitive_post_parameters("email")
+def user_identity(request, pk):
+    valid_id(pk)
+    if post_reason(request) is None:
+        return HttpResponseBadRequest("Укажите причину и проверьте активный аккаунт.")
+    form = AccountIdentityForm(request.POST)
+    with transaction.atomic():
+        lock_identity_namespace()
+        locked = {row.pk: row for row in User.objects.select_for_update()
+                  .filter(pk__in={pk, request.user.pk}).order_by("pk")}
+        actor, target = locked.get(request.user.pk), locked.get(pk)
+        if not actor or not target:
+            raise Http404
+        check_locked_actor(request, actor, "users")
+        if not _can_edit_identity(actor, target):
+            raise PermissionDenied
+        old_username = target.username
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    changed = change_identity(target, form)
+                    if changed:
+                        log(actor, "identity_change", "user", target.pk, old_username,
+                            f"{', '.join(changed)}: {form.cleaned_data['reason']}")
+            except (IntegrityError, ValidationError):
+                target.refresh_from_db()
+                form.add_error(None, "Не удалось сохранить данные: один из адресов недоступен.")
+            else:
+                if changed:
+                    message = "Данные сохранены."
+                    if "запрос на смену почты" in changed:
+                        message += " Для новой почты нужно подтверждение пользователя."
+                    messages.success(request, message)
+                    return redirect("administration:user_detail", pk=pk)
+    return _user_panel(request, target, identity_form=form, status_code=400)
 
 
 @panel_permission("users")

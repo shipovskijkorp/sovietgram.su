@@ -13,6 +13,8 @@ from io import StringIO
 from pathlib import Path
 from urllib.parse import quote
 
+from apps.accounts.identity import lock_identity_namespace
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -1528,6 +1530,7 @@ def saved_messages(request):
 
 
 @login_required
+@transaction.atomic
 def create_community(request):
     initial_type = request.GET.get("type")
     if initial_type not in {Chat.Type.GROUP, Chat.Type.CHANNEL}:
@@ -1536,6 +1539,8 @@ def create_community(request):
     if request.method != "POST":
         return redirect(f"{reverse('messenger:home')}?create={initial_type}")
 
+    if (request.POST.get("username") or "").strip().lstrip("@"):
+        lock_identity_namespace()
     form = CommunityForm(request.POST, request.FILES)
     if not form.is_valid():
         if _wants_json(request):

@@ -14,10 +14,11 @@ from ipaddress import ip_address
 from django import forms
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import logout
+from django.contrib.auth import HASH_SESSION_KEY, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -31,6 +32,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .models import AccountSecurityRequest, SecurityEvent, User
+from .identity import OLD, lock_identity_namespace, normalize, proposed_email, reserve, unavailable
 from .security_events import record_event
 from .lifecycle import delete_user_account
 from .multiaccount import remove_current_account
@@ -99,7 +101,7 @@ def _eligible(user):
 
 
 def _email_available(user, email):
-    return not User.objects.exclude(pk=user.pk).filter(
+    return not unavailable(email, user.pk, include_own_proposed=False) and not User.objects.exclude(pk=user.pk).filter(
         Q(email__iexact=email) | Q(username__iexact=email)
     ).exists()
 
@@ -133,7 +135,7 @@ def _client_key(request):
         return raw
 
 
-def _reserve(user, purpose, email):
+def _reserve(user, purpose, email, *, requires_account_session=False):
     """Caller holds a row lock on user; all writers use the same lock order."""
     now = timezone.now()
     previous = AccountSecurityRequest.objects.filter(user=user, purpose=purpose).first()
@@ -145,6 +147,7 @@ def _reserve(user, purpose, email):
         user=user, purpose=purpose,
         defaults={
             "token_digest": digest, "email": email, "account_state": _state(user),
+            "requires_account_session": requires_account_session,
             "issued_at": now, "expires_at": now + LIFETIME[purpose],
         },
     )
@@ -290,10 +293,14 @@ def password_reset_confirm(request, token):
 @sensitive_post_parameters("password", "otp")
 @require_http_methods(["GET", "POST"])
 def email_change_request(request):
+    proposal = proposed_email(request.user)
     form = EmailChangeForm(
         request.POST if request.method == "POST" else None,
-        initial={"email": request.user.email if not request.user.email_verified_at else ""},
+        initial={"email": proposal.value if proposal else
+                 request.user.email if not request.user.email_verified_at else ""},
     )
+    if proposal:
+        form.fields["email"].disabled = True
     form.configure_factor(request.user)
     form.configure_account(request.user)
     if request.method == "POST" and form.is_valid():
@@ -307,7 +314,16 @@ def email_change_request(request):
         else:
             with transaction.atomic():
                 user = User.objects.select_for_update().get(pk=request.user.pk)
-                if not _eligible(user) or not user.check_password(form.cleaned_data["password"]):
+                current_proposal = proposed_email(user)
+                if not constant_time_compare(
+                    str(request.session.get(HASH_SESSION_KEY, "")), user.get_session_auth_hash(),
+                ):
+                    form.add_error(None, "Настройки аккаунта изменились. Войдите заново.")
+                elif (proposal and not current_proposal) or (
+                    current_proposal and normalize(email) != normalize(current_proposal.value)
+                ):
+                    form.add_error("email", "Назначенный адрес изменился. Откройте настройки заново.")
+                elif not _eligible(user) or not user.check_password(form.cleaned_data["password"]):
                     form.add_error("password", "Неверный пароль.")
                 elif user.email_verified_at and email == user.email.casefold():
                     form.add_error("email", "Этот адрес уже подтверждён.")
@@ -316,7 +332,7 @@ def email_change_request(request):
                 elif not verify_factor_locked(user, form.cleaned_data.get("otp")):
                     form.add_error("otp", "Нужен действительный код двухфакторной защиты.")
                 else:
-                    token = _reserve(user, CHANGE, email)
+                    token = _reserve(user, CHANGE, email, requires_account_session=bool(current_proposal))
                     if not token:
                         form.add_error(None, "Подождите две минуты перед повторной отправкой.")
             if token:
@@ -326,7 +342,9 @@ def email_change_request(request):
                 form.add_error(None, "Не удалось отправить письмо. Повторите через две минуты.")
     return _page(request, title="Электронная почта", heading="Подтвердить или изменить почту",
                  description=f"Текущий адрес: {request.user.email}. "
-                 "Введите пароль. Новый адрес начнёт действовать только после подтверждения.",
+                 + ("Новый адрес назначен администрацией. Проверьте его перед подтверждением. "
+                    if proposal else "")
+                 + "Введите пароль. Новый адрес начнёт действовать только после подтверждения.",
                  form=form, submit="Отправить ссылку",
                  back=f"{reverse('messenger:home')}?settings=privacy", back_label="Назад к настройкам")
 
@@ -338,8 +356,26 @@ def email_change_confirm(request, token):
     old_email = None
     try:
         with transaction.atomic():
+            if request.method == "POST":
+                lock_identity_namespace()
             user, pending = _candidate(token, CHANGE, lock=request.method == "POST")
-            if not pending or not _email_available(user, pending.email):
+            if not pending:
+                return _invalid(request, CHANGE)
+            proposal = proposed_email(user)
+            if pending.requires_account_session != bool(proposal) or (
+                proposal and normalize(pending.email) != normalize(proposal.value)
+            ):
+                return _invalid(request, CHANGE)
+            if proposal and (request.user.pk != user.pk or not constant_time_compare(
+                str(request.session.get(HASH_SESSION_KEY, "")), user.get_session_auth_hash(),
+            )):
+                return _page(
+                    request, title="Подтверждение почты", heading="Сначала войдите в свой аккаунт",
+                    description="Войдите в аккаунт, для которого назначен адрес, и снова откройте ссылку.",
+                    back=reverse("accounts:add_account" if request.user.is_authenticated else "accounts:login"),
+                    status=403,
+                )
+            if not _email_available(user, pending.email):
                 return _invalid(request, CHANGE)
             if request.method == "GET":
                 # Email scanners must not consume the link or change credentials.
@@ -348,13 +384,17 @@ def email_change_confirm(request, token):
                              form=forms.Form(), submit="Подтвердить почту")
             if user.email_verified_at and user.email.casefold() != pending.email.casefold():
                 old_email = user.email
+            if proposal:
+                proposal.delete()
+                if normalize(user.email) != normalize(pending.email):
+                    reserve(user, user.email, OLD)
             user.email = pending.email
             user.email_verified_at = timezone.now()
             user.email_verification_sent_at = None
             user.save(update_fields=["email", "email_verified_at", "email_verification_sent_at"])
             record_event(request, user, SecurityEvent.Kind.EMAIL)
             _consume(pending)
-    except IntegrityError:
+    except (IntegrityError, ValidationError):
         # Another account may have claimed the address since issuance.
         return _invalid(request, CHANGE)
     if old_email:

@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 
 from .backends import EmailOrUsernameBackend
 from .forms import LoginFactorForm
+from .identity import alias_owner_for_key, identifier_key, show_login_notices
 from .models import SecurityEvent, User
 from .multiaccount import add_authenticated_account, remember_current_account
 from .privacy import account_expired_for_inactivity, remember_session_device
@@ -43,6 +44,7 @@ def begin_login_factor(request, user, success_url, *, adding=False):
         "created": timezone.now().timestamp(),
         "current_id": _current_id(request),
         "adding": adding,
+        "identifier_key": getattr(user, "login_identifier_key", None),
         "success_url": success_url,
     }
     return redirect("accounts:login_factor")
@@ -55,6 +57,11 @@ def _restart(request, *, expired=False):
     return redirect("accounts:add_account" if request.user.is_authenticated else "accounts:login")
 
 
+def _using_old_identifier(user, pending):
+    key = pending.get("identifier_key")
+    return bool(key and key not in {identifier_key(user.username), identifier_key(user.email)})
+
+
 def _valid_user(user, pending, now):
     return (
         user is not None
@@ -62,6 +69,8 @@ def _valid_user(user, pending, now):
         and user.two_factor_enabled
         and not account_expired_for_inactivity(user, now)
         and constant_time_compare(user.get_session_auth_hash(), pending["auth_hash"])
+        and (not _using_old_identifier(user, pending)
+             or alias_owner_for_key(pending["identifier_key"]) == user.pk)
     )
 
 
@@ -102,6 +111,7 @@ def login_factor(request):
                     remember_current_account(request)
                 remember_session_device(request)
                 record_event(request, user, SecurityEvent.Kind.LOGIN)
+                show_login_notices(request, user, _using_old_identifier(user, pending))
                 return redirect(pending["success_url"])
         form.add_error("otp", "Неверный код или превышен лимит попыток.")
     else:

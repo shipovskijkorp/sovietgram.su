@@ -7,6 +7,7 @@ from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, Us
 
 from .models import User
 from .backends import EmailOrUsernameBackend
+from .identity import show_login_notices, unavailable
 
 
 class IdentifierAuthenticationForm(AuthenticationForm):
@@ -101,6 +102,7 @@ class SovietgramAdminAuthenticationForm(IdentifierAuthenticationForm):
         super().confirm_login_allowed(user)
         if not user.is_staff:
             raise self.get_invalid_login_error()
+        show_login_notices(self.request, user, getattr(user, "used_old_identifier", False))
 
 
 class FactorPasswordChangeForm(PasswordChangeForm):
@@ -152,6 +154,8 @@ class RegisterForm(UserCreationForm):
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
+        if unavailable(username):
+            raise forms.ValidationError("Этот логин недоступен.")
         if User.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("Пользователь с таким логином уже существует.")
         if User.objects.filter(email__iexact=username).exists():
@@ -160,6 +164,8 @@ class RegisterForm(UserCreationForm):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
+        if unavailable(email):
+            raise forms.ValidationError("Этот адрес недоступен.")
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Эта почта уже используется.")
         if User.objects.filter(username__iexact=email).exists():
@@ -228,6 +234,8 @@ class ProfileForm(forms.ModelForm):
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
         users = User.objects.exclude(pk=self.instance.pk)
+        if unavailable(username, self.instance.pk):
+            raise forms.ValidationError("Этот логин недоступен.")
         if users.filter(username__iexact=username).exists():
             raise forms.ValidationError("Пользователь с таким именем уже существует.")
         if users.filter(email__iexact=username).exists():
@@ -370,6 +378,8 @@ class OverlayProfileForm(forms.ModelForm):
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
         users = User.objects.exclude(pk=self.instance.pk)
+        if unavailable(username, self.instance.pk):
+            raise forms.ValidationError("Этот логин недоступен.")
         if users.filter(username__iexact=username).exists():
             raise forms.ValidationError("Пользователь с таким именем уже существует.")
         if users.filter(email__iexact=username).exists():

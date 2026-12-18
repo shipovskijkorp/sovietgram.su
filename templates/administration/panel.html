@@ -46,6 +46,20 @@
     {% elif screen == 'user' %}
       <header class="platform-heading"><div><a href="{% url 'administration:users' %}">← Пользователи</a><h1>{{ target.display_name }}</h1><p>@{{ target.username }} · ID {{ target.pk }}</p></div><span class="platform-status">{{ target.platform_role_label }}</span></header>
       <section class="platform-section"><h2>Информация</h2><dl class="platform-details"><dt>Статус</dt><dd>{% if target.platform_suspended_at %}Заблокирован с {{ target.platform_suspended_at|date:"d.m.Y H:i" }}{% elif target.is_active %}Активен{% else %}Неактивен{% endif %}</dd><dt>Почта</dt><dd>{{ target.email }}{% if target.email_verified_at %} · подтверждена{% endif %}</dd><dt>Двухфакторная защита</dt><dd>{{ target.two_factor_enabled|yesno:"Включена,Выключена" }}</dd><dt>Зарегистрирован</dt><dd>{{ target.date_joined|date:"d.m.Y H:i" }}</dd><dt>Последняя активность</dt><dd>{{ target.last_seen_at|date:"d.m.Y H:i"|default:"Нет данных" }}</dd><dt>Жалобы на аккаунт</dt><dd>{{ reports_count }}</dd>{% if target.platform_suspension_reason %}<dt>Причина блокировки</dt><dd>{{ target.platform_suspension_reason }}</dd>{% endif %}</dl></section>
+      {% if identity_form %}
+      <section class="platform-section">
+        <h2>Имя, @ID и почта</h2>
+        <p>Пустые поля не меняются. Старые @ID и почта остаются для входа на 30 дней. Новая почта начнёт действовать после подтверждения пользователем. Предыдущие сеансы завершатся.</p>
+        {% if identity_proposal %}<p>Ожидает подтверждения: {{ identity_proposal.value }}. Чтобы отменить смену, укажите текущую почту.</p>{% endif %}
+        <form class="platform-action" method="post" action="{% url 'administration:user_identity' target.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+          {{ identity_form.non_field_errors }}
+          {% for field in identity_form %}<label>{{ field.label }}{{ field }}{{ field.errors }}</label>{% endfor %}
+          <button type="submit">Сохранить данные</button>
+        </form>
+      </section>
+      {% endif %}
       {% if ordinary and target.pk != request.user.pk %}
       <section class="platform-section"><h2>Управление аккаунтом</h2><p>Блокировка сохраняет данные, прекращает вход и отзывает прежние сеансы. Восстановление не возвращает старые сеансы.</p>
         <form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Причина<input name="reason" maxlength="300" required></label>

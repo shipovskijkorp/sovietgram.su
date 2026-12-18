@@ -252,6 +252,33 @@ class BrowserControlsTests(StaticLiveServerTestCase):
         self.hidden("#profileQrDialog")
         self.expect(self.page).to_have_url(standalone)
 
+    def test_platform_admin_edits_account_identity(self):
+        import pyotp
+
+        from apps.accounts.two_factor import encrypt_secret
+
+        self.other.platform_role = User.PlatformRole.ADMIN
+        self.other.two_factor_secret = encrypt_secret(pyotp.random_base32())
+        self.other.save(update_fields=["platform_role", "two_factor_secret"])
+        self.client.force_login(self.other)
+        self.context.add_cookies([{
+            "name": settings.SESSION_COOKIE_NAME,
+            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            "url": self.live_server_url,
+        }])
+        detail = self.live_server_url + reverse("administration:user_detail", args=[self.peer.pk])
+        self.page.goto(detail, wait_until="domcontentloaded")
+        form = self.page.locator('form[action$="/identity/"]')
+        form.get_by_label("Новое отображаемое имя").fill("Новое имя")
+        form.get_by_label("Новый @ID").fill("@renamed-peer")
+        form.get_by_label("Новая почта").fill("new-peer@example.net")
+        form.get_by_label("Причина").fill("Запрос пользователя")
+        form.get_by_role("button", name="Сохранить данные").click()
+        self.expect(self.page.get_by_role("heading", name="Новое имя")).to_be_visible()
+        self.expect(self.page.get_by_text("@renamed-peer", exact=False).first).to_be_visible()
+        self.expect(self.page.get_by_text("Ожидает подтверждения: new-peer@example.net.", exact=False)).to_be_visible()
+        self.expect(self.page.get_by_text("peer@example.net", exact=True)).to_be_visible()
+
     def test_platform_admin_enters_private_channel_and_posts_as_self(self):
         import pyotp
         from apps.accounts.two_factor import encrypt_secret

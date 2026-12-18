@@ -188,6 +188,7 @@ class AccountSecurityRequest(models.Model):
     token_digest = models.CharField(max_length=64, null=True, blank=True, unique=True)
     email = models.EmailField()
     account_state = models.CharField(max_length=64)
+    requires_account_session = models.BooleanField(default=False)
     issued_at = models.DateTimeField()
     expires_at = models.DateTimeField()
 
@@ -232,3 +233,24 @@ class AvatarHistory(models.Model):
     class Meta:
         ordering = ("-id",)
         constraints = [models.UniqueConstraint(fields=["user", "image"], name="sg_unique_avatar_history")]
+
+
+class AccountIdentityReservation(models.Model):
+    """Historical login or pending new email; never a recovery address."""
+
+    class Kind(models.TextChoices):
+        OLD = "old", "Прежний логин или почта"
+        PROPOSED = "proposed", "Новая неподтверждённая почта"
+        DISPLAY_NAME = "display", "Прежнее отображаемое имя"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="identity_reservations")
+    key = models.CharField(max_length=96, unique=True)
+    value = models.CharField(max_length=301)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user"], condition=models.Q(kind="proposed"),
+                                    name="sg_one_proposed_email_per_user"),
+        ]

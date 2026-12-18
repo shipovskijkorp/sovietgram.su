@@ -5,6 +5,8 @@ import json
 import unicodedata
 
 from django import forms
+
+from apps.accounts.identity import lock_identity_namespace, unavailable
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -208,6 +210,8 @@ def _clean_public_username(chat, raw):
         raise forms.ValidationError(
             "Адрес: минимум 5 символов, только буквы, цифры и подчёркивание."
         )
+    if unavailable(username):
+        raise forms.ValidationError("Этот адрес недоступен.")
     if Chat.objects.filter(username__iexact=username).exclude(pk=chat.pk).exists():
         raise forms.ValidationError("Этот адрес уже занят другим чатом.")
     if User.objects.filter(username__iexact=username).exists():
@@ -617,6 +621,7 @@ def community_profile(request, chat_id):
 @require_POST
 @transaction.atomic
 def community_profile_update(request, chat_id):
+    lock_identity_namespace()
     chat = _collective_chat_for_user(request.user, chat_id)
     chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)
     membership = _membership(chat, request.user, visible=True)
@@ -676,6 +681,8 @@ def community_settings(request, chat_id):
     account_id = (request.POST if request.method == "POST" else request.GET).get("account_id")
     if account_id is not None and account_id != str(request.user.pk):
         return _json_error("Аккаунт изменился. Обновите страницу.", status=409)
+    if request.method == "POST" and request.POST.get("section", "").strip() == "type":
+        lock_identity_namespace()
     chat = _collective_chat_for_user(request.user, chat_id)
     if request.method == "POST":
         chat = get_object_or_404(Chat.objects.select_for_update(), pk=chat.pk)

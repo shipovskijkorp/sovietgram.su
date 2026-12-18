@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .lifecycle import delete_user_account
+from .models import AccountIdentityReservation
 
 
 def purge_inactive_accounts(*, now=None, exclude_user_id=None, limit=25):
@@ -34,3 +35,12 @@ def purge_inactive_accounts(*, now=None, exclude_user_id=None, limit=25):
         if user and delete_user_account(user, inactive_at=now):
             deleted += 1
     return deleted
+
+
+
+def purge_expired_identity_reservations(*, now=None, limit=500):
+    now = now or timezone.now()
+    rows = AccountIdentityReservation.objects.filter(expires_at__lte=now)
+    ids = list(rows.order_by("expires_at", "pk").values_list("pk", flat=True)[:limit])
+    # Recheck expiry so a concurrently renewed hold is not deleted.
+    return rows.filter(pk__in=ids).delete()[0]
