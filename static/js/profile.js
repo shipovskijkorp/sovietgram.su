@@ -4,6 +4,26 @@ const profileMenuBackdrop = document.getElementById("profileMenuBackdrop");
 const profileAccountToggle = document.getElementById("profileAccountToggle");
 const profileAccountList = document.getElementById("profileAccountList");
 
+const profileDrawerNav = profileMenu?.querySelector(".profile-drawer__nav--telegram");
+
+function syncProfileDrawerScrollbar() {
+  if (!profileDrawerNav || !profileDrawerNav.clientHeight) return;
+  const row = profileDrawerNav.querySelector("a:not([hidden])");
+  const rowHeight = row?.offsetHeight || 44;
+  const overflow = profileDrawerNav.scrollHeight - profileDrawerNav.clientHeight;
+  profileDrawerNav.classList.toggle("has-minor-overflow", overflow <= rowHeight);
+}
+
+if (profileDrawerNav) {
+  if (typeof ResizeObserver === "function") {
+    const drawerSize = new ResizeObserver(syncProfileDrawerScrollbar);
+    drawerSize.observe(profileDrawerNav);
+    for (const row of profileDrawerNav.children) drawerSize.observe(row);
+  } else {
+    window.addEventListener("resize", syncProfileDrawerScrollbar);
+  }
+}
+
 function setAccountList(open) {
   if (!profileAccountToggle || !profileAccountList) return;
   profileAccountList.hidden = !open;
@@ -24,7 +44,10 @@ function setProfileMenu(open, restoreFocus = false) {
   profileMenu.setAttribute("aria-hidden", String(!open));
   profileMenuBackdrop.setAttribute("aria-hidden", String(!open));
   profileMenuButton.setAttribute("aria-expanded", String(open));
-  if (open) profileMenu.focus({ preventScroll: true });
+  if (open) {
+    syncProfileDrawerScrollbar();
+    profileMenu.focus({ preventScroll: true });
+  }
 }
 
 if (profileAccountToggle && profileAccountList) {

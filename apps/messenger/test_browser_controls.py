@@ -623,6 +623,40 @@ class BrowserControlsTests(StaticLiveServerTestCase):
                 nav.get_by_role("link", name="Мой аккаунт", exact=True).click()
                 self.visible("#userProfileOverlay")
 
+    def test_drawer_hides_scrollbar_only_for_minor_overflow(self):
+        self.owner.platform_role = User.PlatformRole.ADMIN
+        self.owner.save(update_fields=["platform_role"])
+        self.go()
+        self.click("#profileMenuButton")
+        nav = self.page.locator("#profileMenu .profile-drawer__nav")
+        bounds = nav.bounding_box()
+        natural_height = nav.evaluate("""nav => {
+            const rows = [...nav.children].filter(row => row.getClientRects().length);
+            return rows.at(-1).getBoundingClientRect().bottom - nav.getBoundingClientRect().top
+                + nav.scrollTop + parseFloat(getComputedStyle(nav).paddingBottom);
+        }""")
+        viewport = self.page.viewport_size
+        mild_height = round(viewport["height"] - bounds["height"] + natural_height - 18)
+        self.page.set_viewport_size({"width": viewport["width"], "height": mild_height})
+        self.expect(nav).to_have_class(re.compile("has-minor-overflow"))
+        self.assertEqual(nav.evaluate("nav => getComputedStyle(nav).scrollbarWidth"), "none")
+        self.assertGreater(nav.evaluate("nav => nav.scrollHeight - nav.clientHeight"), 0)
+        nav.hover()
+        self.page.mouse.wheel(0, 100)
+        self.page.wait_for_function(
+            "() => document.querySelector('#profileMenu .profile-drawer__nav').scrollTop > 0"
+        )
+        self.page.set_viewport_size({"width": viewport["width"], "height": mild_height - 135})
+        self.expect(nav).not_to_have_class(re.compile("has-minor-overflow"))
+        self.assertEqual(nav.evaluate("nav => getComputedStyle(nav).scrollbarWidth"), "thin")
+        last = nav.locator("a:visible").last
+        last.scroll_into_view_if_needed()
+        self.assertTrue(last.evaluate("""row => {
+            const item = row.getBoundingClientRect();
+            const nav = row.parentElement.getBoundingClientRect();
+            return item.top >= nav.top && item.bottom <= nav.bottom;
+        }"""))
+
     def test_drawer_icons_and_directory_select_spacing(self):
         for theme, viewport in (
             ("light", {"width": 1360, "height": 900}),

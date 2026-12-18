@@ -764,6 +764,13 @@ button.profile-account-item {
   min-height: 0;
   overflow-y: auto;
   padding: 6px 0;
+  scrollbar-width: thin;
+}
+.profile-drawer__nav--telegram.has-minor-overflow {
+  scrollbar-width: none;
+}
+.profile-drawer__nav--telegram.has-minor-overflow::-webkit-scrollbar {
+  display: none;
 }
 
 .drawer-menu-divider {
