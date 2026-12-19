@@ -230,20 +230,24 @@ def user_action(request, pk):
     else:
         if not ordinary(target):
             raise PermissionDenied
-        if action == "suspend":
-            if not target.is_active or target.platform_suspended_at:
-                return HttpResponseBadRequest("Аккаунт уже неактивен.")
-            target.is_active = False
-            target.platform_suspended_at = timezone.now()
-            target.platform_suspension_reason = reason
-            fields += ["is_active", "platform_suspended_at", "platform_suspension_reason"]
-        elif action == "restore":
-            if not target.platform_suspended_at:
-                return HttpResponseBadRequest("Аккаунт не был заблокирован платформой.")
-            target.is_active = True
-            target.platform_suspended_at = None
-            target.platform_suspension_reason = ""
-            fields += ["is_active", "platform_suspended_at", "platform_suspension_reason"]
+        if action in {"suspend", "restore"}:
+            if action == "suspend":
+                if target.platform_suspended_at:
+                    return HttpResponseBadRequest("Аккаунт уже заблокирован.")
+                target.platform_suspension_was_active = target.is_active
+                target.is_active = False
+                target.platform_suspended_at = timezone.now()
+                target.platform_suspension_reason = reason
+            else:
+                if not target.platform_suspended_at:
+                    return HttpResponseBadRequest("Аккаунт не был заблокирован платформой.")
+                # Legacy platform bans only applied to active accounts.
+                target.is_active = target.platform_suspension_was_active is not False
+                target.platform_suspended_at = None
+                target.platform_suspension_reason = ""
+                target.platform_suspension_was_active = None
+            fields += ["is_active", "platform_suspended_at", "platform_suspension_reason",
+                       "platform_suspension_was_active"]
         elif action == "revoke_sessions":
             if not target.is_active:
                 return HttpResponseBadRequest("Аккаунт неактивен.")

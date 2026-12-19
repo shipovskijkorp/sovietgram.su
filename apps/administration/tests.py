@@ -11,6 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.email_verification import confirm_verification, verification_token
 from apps.accounts.models import User
 from apps.accounts.two_factor import encrypt_secret
 from apps.messenger.models import Chat, ChatInviteLink, ChatJoinRequest, ChatParticipant, Message, MessageHiddenForUser
@@ -153,6 +154,42 @@ class PlatformAdministrationTests(TestCase):
         self.assertIsNone(self.member.platform_suspended_at)
         self.assertEqual(old.get(reverse("messenger:home")).status_code,302)
         self.assertTrue(Client().login(username=self.member.username,password=self.password))
+
+    def test_pending_account_can_be_blocked_and_unblocked_without_activating(self):
+        target = User.objects.create_user(
+            "pendingmember", "pendingmember@example.net", self.password,
+            is_active=False, email_verification_sent_at=timezone.now(),
+        )
+        token = verification_token(target)
+        url = self.route("user_detail", target.pk)
+        admin = self.client_for(self.admin)
+        self.assertContains(admin.get(url), 'value="suspend"')
+        self.assertNotContains(admin.get(url), 'value="revoke_sessions"')
+
+        self.assertEqual(self.act(self.admin, "user_action", target.pk, "suspend").status_code, 302)
+        target.refresh_from_db()
+        self.assertFalse(target.is_active)
+        self.assertIsNotNone(target.platform_suspended_at)
+        self.assertFalse(confirm_verification(token))
+        self.assertContains(admin.get(url), 'value="restore"')
+        self.assertEqual(self.act(self.admin, "user_action", target.pk, "suspend").status_code, 400)
+        self.assertEqual(PlatformAudit.objects.filter(action="suspend", target_id=target.pk).count(), 1)
+
+        self.assertEqual(self.act(self.admin, "user_action", target.pk, "restore").status_code, 302)
+        target.refresh_from_db()
+        self.assertFalse(target.is_active)
+        self.assertIsNone(target.email_verified_at)
+        self.assertIsNone(target.platform_suspended_at)
+        self.assertFalse(Client().login(username=target.username, password=self.password))
+        self.assertTrue(confirm_verification(token))
+        self.assertTrue(Client().login(username=target.username, password=self.password))
+
+    def test_legacy_suspension_still_restores_previously_active_account(self):
+        User.objects.filter(pk=self.peer.pk).update(is_active=False, platform_suspended_at=timezone.now())
+        self.assertEqual(self.act(self.admin, "user_action", self.peer.pk, "restore").status_code, 302)
+        self.peer.refresh_from_db()
+        self.assertTrue(self.peer.is_active)
+        self.assertIsNone(self.peer.platform_suspended_at)
 
     def test_revoke_sessions_protected_accounts_and_stale_account(self):
         old = self.client_for(self.member)
