@@ -71,7 +71,7 @@ class AccountIdentityAdminTests(TestCase):
         detail = reverse("administration:user_detail", args=[self.target.pk])
         self.assertContains(self.admin_client.get(detail), "Имя, @ID и почта")
         self.assertEqual(self.admin_client.get(self.endpoint()).status_code, 405)
-        self.assertEqual(self.edit(username="newusername", reason="").status_code, 400)
+        self.assertEqual(self.edit(username="newusername", reason="x" * 301).status_code, 400)
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.admin)
         self.assertEqual(self.edit(csrf_client, username="newusername").status_code, 403)
@@ -84,12 +84,19 @@ class AccountIdentityAdminTests(TestCase):
         self.assertEqual(self.edit(username="newusername").status_code, 403)
         self.assertFalse(PlatformAudit.objects.filter(action="identity_change").exists())
 
+    def test_identity_change_without_reason_keeps_an_audit_entry(self):
+        self.assertEqual(self.edit(username="newusername", reason="").status_code, 302)
+        entry = PlatformAudit.objects.get(action="identity_change")
+        self.assertEqual(entry.reason, "@ID")
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.username, "newusername")
+
     def test_old_id_reserved_case_insensitively_then_released(self):
         stale = Client()
         stale.force_login(self.target)
         start = timezone.now()
         response = self.edit(username="@replacement", display_name="Новое имя")
-        self.assertRedirects(response, reverse("administration:user_detail", args=[self.target.pk]))
+        self.assertRedirects(response, reverse("administration:user_detail", args=[self.target.pk]) + "#account-identity")
         old = self.target.username
         self.target.refresh_from_db()
         self.assertEqual(self.target.username, "replacement")

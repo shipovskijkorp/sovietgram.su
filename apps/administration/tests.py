@@ -198,8 +198,8 @@ class PlatformAdministrationTests(TestCase):
         self.assertEqual(self.act(self.admin,"user_action",self.mod.pk,"revoke_sessions").status_code,403)
         User.objects.filter(pk=self.outside.pk).update(is_staff=True)
         self.assertEqual(self.act(self.owner,"user_action",self.outside.pk,"suspend").status_code,403)
-        self.assertEqual(self.act(self.admin,"user_action",self.member.pk,"revoke_sessions",reason="").status_code,400)
-        self.assertEqual(self.act(self.admin,"user_action",self.member.pk,"revoke_sessions").status_code,302)
+        self.assertEqual(self.act(self.admin,"user_action",self.member.pk,"revoke_sessions",reason="x" * 301).status_code,400)
+        self.assertEqual(self.act(self.admin,"user_action",self.member.pk,"revoke_sessions",reason="").status_code,302)
         self.assertEqual(old.get(reverse("messenger:home")).status_code,302)
 
     def test_public_restriction_persists_and_invites_are_revoked(self):

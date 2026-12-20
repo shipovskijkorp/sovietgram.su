@@ -73,7 +73,7 @@ class PlatformCommunityTests(TestCase):
             actor=self.admin, target_id=self.group.pk, action="community_access", reason="Проверка жалобы",
         ).exists())
 
-    def test_grant_requires_platform_admin_two_factor_post_reason_and_correct_account(self):
+    def test_grant_requires_platform_admin_two_factor_post_and_correct_account(self):
         for actor in (self.moderator, self.member, self.no_tfa):
             self.client.force_login(actor)
             self.assertEqual(self.client.post(self.path("community_admin_enter"), {
@@ -82,7 +82,7 @@ class PlatformCommunityTests(TestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(self.path("community_admin_enter")).status_code, 405)
         self.assertEqual(self.client.post(self.path("community_admin_enter"), {
-            "account_id": self.admin.pk, "reason": " ",
+            "account_id": self.admin.pk, "reason": "x" * 301,
         }).status_code, 400)
         self.assertEqual(self.client.post(self.path("community_admin_enter"), {
             "account_id": self.member.pk, "reason": "Проверка",
@@ -91,6 +91,15 @@ class PlatformCommunityTests(TestCase):
             "account_id": self.admin.pk, "reason": "Проверка",
         }).status_code, 404)
         self.assertNotIn(SESSION_KEY, self.client.session)
+
+    def test_empty_reason_preserves_access_audit(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(self.path("community_admin_enter"), {
+            "account_id": self.admin.pk,
+        }).status_code, 302)
+        self.assertTrue(PlatformAudit.objects.filter(
+            actor=self.admin, target_id=self.group.pk, action="community_access", reason="",
+        ).exists())
 
     def test_exit_expiry_role_revocation_and_account_change(self):
         url = self.enter(actor=self.platform_owner)

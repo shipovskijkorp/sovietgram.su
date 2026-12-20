@@ -110,4 +110,4 @@ class PlatformCommunityMembersTests(TestCase):
                 self.assertContains(response, "Открыть в режиме администратора")
                 self.assertContains(response, 'name="csrfmiddlewaretoken"')
                 self.assertContains(response, f'name="account_id" value="{self.admin.pk}"')
-                self.assertContains(response, 'name="reason" maxlength="300" required')
+                self.assertContains(response, 'name="reason" maxlength="300" autocomplete="off"')

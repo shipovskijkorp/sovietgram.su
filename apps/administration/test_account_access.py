@@ -58,8 +58,7 @@ class AccountAccessTests(TestCase):
 
     def reset(self, index=0, client=None, **data):
         return (client or self.staff).post(reverse("administration:user_password_reset", args=[self.target.pk]), {
-            "account_id": self.actor.pk, "reason": "Запрос владельца аккаунта",
-            "actor_password": self.password, "otp": self.actor_codes[index], "action": "email",
+            "account_id": self.actor.pk, "otp": self.actor_codes[index], "action": "email",
             **data,
         })
 
@@ -153,7 +152,7 @@ class AccountAccessTests(TestCase):
         csrf.force_login(self.actor)
         self.assertEqual(self.reset(client=csrf).status_code, 403)
         self.assertEqual(self.reset(otp="invalid").status_code, 400)
-        self.assertEqual(self.reset(actor_password="invalid").status_code, 400)
+        self.assertEqual(self.reset(reason="x" * 301).status_code, 400)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_link_uses_existing_flow_only_to_current_verified_email_and_cooldown(self):
@@ -188,6 +187,7 @@ class AccountAccessTests(TestCase):
         self.assertNotContains(panel, "Отправить ссылку на почту")
         self.assertContains(panel, "Установить временный пароль")
         self.assertContains(panel, "Установить постоянный пароль")
+        self.assertNotContains(panel, 'name="actor_password"')
         self.assertEqual(self.reset().status_code, 400)
         self.assertEqual(len(mail.outbox), 0)
         self.assertFalse(PlatformAudit.objects.filter(target_id=self.target.pk).exists())

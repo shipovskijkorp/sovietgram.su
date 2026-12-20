@@ -11,14 +11,16 @@ from apps.messenger.models import Chat
 
 
 class AccountIdentityForm(forms.Form):
-    display_name = forms.CharField(label="Новое отображаемое имя", required=False, max_length=150)
+    display_name = forms.CharField(label="Новое имя", required=False, max_length=150,
+                                   widget=forms.TextInput(attrs={"autocomplete": "off"}))
     username = forms.CharField(
         label="Новый @ID", required=False, max_length=151,
         widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
     )
     email = forms.EmailField(label="Новая почта", required=False, max_length=254,
                              widget=forms.EmailInput(attrs={"autocomplete": "off"}))
-    reason = forms.CharField(label="Причина", max_length=300)
+    reason = forms.CharField(label="Причина (необязательно)", required=False, max_length=300,
+                             widget=forms.TextInput(attrs={"autocomplete": "off"}))
 
     def clean_username(self):
         username = self.cleaned_data["username"]

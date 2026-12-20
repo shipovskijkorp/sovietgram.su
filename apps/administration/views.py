@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, Q, Value, When
 from django.http import Http404, HttpResponseBadRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -58,7 +59,7 @@ def post_reason(request):
     if request.POST.get("account_id") != str(request.user.pk):
         return None
     reason = request.POST.get("reason", "").strip()
-    return reason if 1 <= len(reason) <= 300 else None
+    return reason if len(reason) <= 300 else None
 
 
 def ordinary(user):
@@ -164,7 +165,7 @@ def user_detail(request, pk):
 def user_identity(request, pk):
     valid_id(pk)
     if post_reason(request) is None:
-        return HttpResponseBadRequest("Укажите причину и проверьте активный аккаунт.")
+        return HttpResponseBadRequest("Проверьте активный аккаунт и длину пояснения (до 300 символов).")
     form = AccountIdentityForm(request.POST)
     with transaction.atomic():
         lock_identity_namespace()
@@ -182,8 +183,10 @@ def user_identity(request, pk):
                 with transaction.atomic():
                     changed = change_identity(target, form)
                     if changed:
-                        log(actor, "identity_change", "user", target.pk, old_username,
-                            f"{', '.join(changed)}: {form.cleaned_data['reason']}")
+                        summary = ", ".join(changed)
+                        if reason := form.cleaned_data["reason"]:
+                            summary += f": {reason}"
+                        log(actor, "identity_change", "user", target.pk, old_username, summary)
             except (IntegrityError, ValidationError):
                 target.refresh_from_db()
                 form.add_error(None, "Не удалось сохранить данные: один из адресов недоступен.")
@@ -192,8 +195,8 @@ def user_identity(request, pk):
                     message = "Данные сохранены."
                     if "запрос на смену почты" in changed:
                         message += " Для новой почты нужно подтверждение пользователя."
-                    messages.success(request, message)
-                    return redirect("administration:user_detail", pk=pk)
+                    messages.success(request, message, extra_tags="account-identity-notice")
+                    return redirect(reverse("administration:user_detail", args=[pk]) + "#account-identity")
     return _user_panel(request, target, identity_form=form, status_code=400)
 
 
@@ -204,7 +207,7 @@ def user_action(request, pk):
     valid_id(pk)
     reason = post_reason(request)
     if reason is None:
-        return HttpResponseBadRequest("Укажите причину и проверьте активный аккаунт.")
+        return HttpResponseBadRequest("Проверьте активный аккаунт и длину пояснения (до 300 символов).")
     locked = {row.pk: row for row in User.objects.select_for_update().filter(pk__in={pk, request.user.pk}).order_by("pk")}
     actor, target = locked.get(request.user.pk), locked.get(pk)
     if not actor or not target:
@@ -226,7 +229,7 @@ def user_action(request, pk):
             return redirect("administration:user_detail", pk=pk)
         target.platform_role = role
         fields.append("platform_role")
-        reason = f"{previous} -> {role or 'member'}: {reason}"
+        reason = f"{previous} -> {role or 'member'}" + (f": {reason}" if reason else "")
     else:
         if not ordinary(target):
             raise PermissionDenied
@@ -325,7 +328,7 @@ def community_action(request, pk):
     valid_id(pk)
     reason = post_reason(request)
     if reason is None:
-        return HttpResponseBadRequest("Укажите причину и проверьте аккаунт.")
+        return HttpResponseBadRequest("Проверьте аккаунт и длину пояснения (до 300 символов).")
     if request.POST.get("action") == "restrict_public":
         lock_identity_namespace()
     actor = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk)
@@ -455,7 +458,7 @@ def report_action(request, pk):
     valid_id(pk)
     reason = post_reason(request)
     if reason is None:
-        return HttpResponseBadRequest("Укажите причину и проверьте аккаунт.")
+        return HttpResponseBadRequest("Проверьте аккаунт и длину пояснения (до 300 символов).")
     actor = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk)
     check_locked_actor(request, actor, "reports")
     report = get_object_or_404(PlatformReport.objects.select_for_update(), pk=pk)

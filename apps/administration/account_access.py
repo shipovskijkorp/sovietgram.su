@@ -31,14 +31,11 @@ class ResetForm(forms.Form):
     action = forms.ChoiceField(choices=(
         ("email", "Ссылка на почту"), ("temporary", "Временный пароль"), ("permanent", "Постоянный пароль"),
     ))
-    reason = forms.CharField(label="Причина", max_length=300)
-    actor_password = forms.CharField(
-        label="Ваш текущий пароль", strip=False, max_length=4096,
-        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
-    )
+    reason = forms.CharField(label="Причина (необязательно)", max_length=300, required=False,
+                             widget=forms.TextInput(attrs={"autocomplete": "off"}))
     otp = forms.CharField(
         label="Ваш код 2FA", max_length=64,
-        widget=forms.PasswordInput(attrs={"autocomplete": "one-time-code"}),
+        widget=forms.TextInput(attrs={"autocomplete": "one-time-code", "spellcheck": "false"}),
     )
     temporary_password = forms.CharField(
         label="Новый пароль пользователя", required=False, strip=False, max_length=4096,
@@ -151,7 +148,7 @@ def user_security(request, pk):
 def user_password_reset(request, pk):
     valid_id(pk)
     if post_reason(request) is None:
-        return HttpResponseBadRequest("Укажите причину и проверьте активный аккаунт.")
+        return HttpResponseBadRequest("Проверьте активный аккаунт и длину пояснения (до 300 символов).")
     mode = request.POST.get("action")
     form = ResetForm(request.POST, auto_id=f"id_{mode if mode in PASSWORD_MODES else 'email'}_%s")
     token = None
@@ -172,8 +169,6 @@ def user_password_reset(request, pk):
                 form.add_error(None, "У аккаунта нет доступной подтверждённой почты для восстановления.")
             elif _limited("staff-password-reset", actor.pk, 10):
                 form.add_error(None, "Слишком много попыток. Повторите позже.")
-            elif not actor.check_password(form.cleaned_data["actor_password"]):
-                form.add_error("actor_password", "Неверный пароль.")
             else:
                 if action in PASSWORD_MODES:
                     password = form.cleaned_data["temporary_password"]

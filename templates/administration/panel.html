@@ -20,7 +20,7 @@
     </nav>
   </aside>
   <main class="platform-main">
-    {% for message in messages %}{% if not account_security or "account-security-notice" not in message.tags %}<p class="platform-notice" role="status">{{ message }}</p>{% endif %}{% endfor %}
+    {% for message in messages %}{% if "account-security-notice" not in message.tags and "account-identity-notice" not in message.tags %}<p class="platform-notice" role="status">{{ message }}</p>{% endif %}{% endfor %}
     {% if screen == 'dashboard' %}
       <header class="platform-heading"><div><h1>Обзор</h1></div><span class="platform-status">2FA включена</span></header>
       <div class="platform-metrics">{% for label, number in metrics %}<section><span>{{ label }}</span><strong>{{ number }}</strong></section>{% endfor %}</div>
@@ -47,26 +47,56 @@
     {% elif screen == 'user' %}
       <header class="platform-heading"><div><a href="{% url 'administration:users' %}">← Пользователи</a><h1>{{ target.display_name }}</h1><p>@{{ target.username }} · ID {{ target.pk }}</p></div><span class="platform-status">{{ target.platform_role_label }}</span></header>
       <section class="platform-section"><h2>Информация</h2><dl class="platform-details"><dt>Статус</dt><dd>{% if target.platform_suspended_at %}Заблокирован с {{ target.platform_suspended_at|date:"d.m.Y H:i" }}{% elif target.is_active %}Активен{% else %}Неактивен{% endif %}</dd><dt>Почта</dt><dd>{{ target.email }}{% if target.email_verified_at %} · подтверждена{% endif %}</dd><dt>Двухфакторная защита</dt><dd>{{ target.two_factor_enabled|yesno:"Включена,Выключена" }}</dd><dt>Зарегистрирован</dt><dd>{{ target.date_joined|date:"d.m.Y H:i" }}</dd><dt>Последняя активность</dt><dd>{{ target.last_seen_at|date:"d.m.Y H:i"|default:"Нет данных" }}</dd><dt>Жалобы на аккаунт</dt><dd>{{ reports_count }}</dd>{% if target.platform_suspension_reason %}<dt>Причина блокировки</dt><dd>{{ target.platform_suspension_reason }}</dd>{% endif %}</dl></section>
+      {% if account_security or identity_form %}
+      <nav class="platform-account-links" aria-label="Разделы карточки">
+        {% if account_security %}<a href="#account-security">История</a><a href="#account-security-reset">Пароль</a>{% endif %}
+        {% if identity_form %}<a href="#account-identity">Имя, @ID и почта</a>{% endif %}
+        {% if ordinary and target.pk != request.user.pk %}<a href="#account-actions">Управление</a>{% endif %}
+      </nav>
+      {% endif %}
       {% if account_security %}{% include 'administration/_account_security.html' with security=account_security %}{% endif %}
       {% if identity_form %}
-      <section class="platform-section">
+      <section id="account-identity" class="platform-section platform-identity-editor">
         <h2>Имя, @ID и почта</h2>
-        <p>Пустые поля не меняются. Старые @ID и почта остаются для входа на 30 дней. Новая почта начнёт действовать после подтверждения пользователем. Предыдущие сеансы завершатся.</p>
+        {% for message in messages %}{% if "account-identity-notice" in message.tags %}<p class="platform-notice" role="status">{{ message }}</p>{% endif %}{% endfor %}
+        <p>Заполните только те поля, которые хотите изменить. После сохранения прежние сеансы завершатся.</p>
         {% if identity_proposal %}<p>Ожидает подтверждения: {{ identity_proposal.value }}. Чтобы отменить смену, укажите текущую почту.</p>{% endif %}
         <form class="platform-action" method="post" action="{% url 'administration:user_identity' target.pk %}">
           {% csrf_token %}
           <input type="hidden" name="account_id" value="{{ request.user.pk }}">
           {{ identity_form.non_field_errors }}
-          {% for field in identity_form %}<label>{{ field.label }}{{ field }}{{ field.errors }}</label>{% endfor %}
-          <button type="submit">Сохранить данные</button>
+          <div class="platform-identity-fields">
+            <div class="platform-identity-field">
+              <strong>Имя</strong><small>Сейчас: {{ target.display_name }}</small>
+              <label for="{{ identity_form.display_name.id_for_label }}">{{ identity_form.display_name.label }}{{ identity_form.display_name }}</label>
+              {{ identity_form.display_name.errors }}
+            </div>
+            <div class="platform-identity-field">
+              <strong>@ID</strong><small>Сейчас: @{{ target.username }}</small>
+              <label for="{{ identity_form.username.id_for_label }}">{{ identity_form.username.label }}{{ identity_form.username }}</label>
+              {{ identity_form.username.errors }}
+              <small>Прежний @ID пригоден для входа ещё 30 дней.</small>
+            </div>
+            <div class="platform-identity-field">
+              <strong>Почта</strong><small>Сейчас: {{ target.email|default:"не указана" }}{% if target.email %} · {{ target.email_verified_at|yesno:"подтверждена,не подтверждена" }}{% endif %}</small>
+              <label for="{{ identity_form.email.id_for_label }}">{{ identity_form.email.label }}{{ identity_form.email }}</label>
+              {{ identity_form.email.errors }}
+              <small>Новый адрес вступит в силу после подтверждения пользователем. Прежний адрес пригоден для входа ещё 30 дней после замены.</small>
+            </div>
+          </div>
+          <div class="platform-identity-footer">
+            <label for="{{ identity_form.reason.id_for_label }}">{{ identity_form.reason.label }}{{ identity_form.reason }}</label>
+            <button type="submit">Сохранить данные</button>
+            {{ identity_form.reason.errors }}
+          </div>
         </form>
       </section>
       {% endif %}
       {% if ordinary and target.pk != request.user.pk %}
-      <section class="platform-section"><h2>Управление аккаунтом</h2><p>Блокировка сохраняет данные, прекращает вход и отзывает прежние сеансы. Восстановление не возвращает старые сеансы.</p>
-        <form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Причина<input name="reason" maxlength="300" required></label>
+      <section id="account-actions" class="platform-section"><h2>Управление аккаунтом</h2><p>Блокировка сохраняет данные, прекращает вход и отзывает прежние сеансы. Восстановление не возвращает старые сеансы.</p>
+        <form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Причина (необязательно)<input name="reason" maxlength="300" autocomplete="off"></label>
         {% if target.platform_suspended_at %}<button name="action" value="restore">Снять блокировку</button>{% else %}{% if target.is_active %}<button name="action" value="revoke_sessions">Завершить все сеансы</button>{% endif %}<button class="platform-danger" name="action" value="suspend">Заблокировать</button>{% endif %}</form></section>{% endif %}
-      {% if can_assign %}<section class="platform-section"><h2>Глобальная роль</h2><p>Роль меняется только у обычных аккаунтов и требует повторного входа. Для выдачи прав нужна включённая 2FA.</p><form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Роль<select name="role"><option value="" {% if not target.platform_role %}selected{% endif %}>Пользователь</option><option value="moderator" {% if target.platform_role == 'moderator' %}selected{% endif %}>Модератор</option><option value="admin" {% if target.platform_role == 'admin' %}selected{% endif %}>Администратор</option></select></label><label>Причина<input name="reason" maxlength="300" required></label><button name="action" value="role">Сохранить роль</button></form></section>{% endif %}
+      {% if can_assign %}<section class="platform-section"><h2>Глобальная роль</h2><p>Роль меняется только у обычных аккаунтов и требует повторного входа. Для выдачи прав нужна включённая 2FA.</p><form class="platform-action" method="post" action="{% url 'administration:user_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Роль<select name="role"><option value="" {% if not target.platform_role %}selected{% endif %}>Пользователь</option><option value="moderator" {% if target.platform_role == 'moderator' %}selected{% endif %}>Модератор</option><option value="admin" {% if target.platform_role == 'admin' %}selected{% endif %}>Администратор</option></select></label><label>Причина (необязательно)<input name="reason" maxlength="300" autocomplete="off"></label><button name="action" value="role">Сохранить роль</button></form></section>{% endif %}
     {% elif screen == 'communities' %}
       <header class="platform-heading"><div><h1>Сообщества</h1></div></header>
       <form class="platform-filter" method="get"><input name="q" value="{{ q }}" placeholder="Поиск" aria-label="Поиск" maxlength="150"><select name="status"><option value="">Все</option><option value="group" {% if status == 'group' %}selected{% endif %}>Группы</option><option value="channel" {% if status == 'channel' %}selected{% endif %}>Каналы</option><option value="restricted" {% if status == 'restricted' %}selected{% endif %}>Ограниченные</option></select><button>Найти</button></form>
@@ -74,7 +104,7 @@
     {% elif screen == 'community' %}
       <header class="platform-heading"><div><a href="{% url 'administration:communities' %}">← Сообщества</a><h1>{{ target.title|default:"Без названия" }}</h1><p>{{ target.get_type_display }} · ID {{ target.pk }}</p></div></header>
       <section class="platform-section"><h2>Информация</h2><dl class="platform-details"><dt>Публичный адрес</dt><dd>{{ target.username|default:"Нет" }}</dd><dt>Ограничение публичности</dt><dd>{{ target.platform_public_restricted|yesno:"Действует,Нет" }}</dd><dt>Участники</dt><dd><a href="{% url 'administration:community_members' target.pk %}">{{ member_count }} · Открыть список</a></dd><dt>Владельцы</dt><dd>{% for row in owners %}<a href="{% url 'administration:user_detail' row.user_id %}">@{{ row.user.username }}</a> {% empty %}Нет{% endfor %}</dd><dt>Неотозванные приглашения</dt><dd>{{ invite_count }}</dd></dl>{% include 'administration/_community_admin_enter.html' with community=target %}</section>
-      <section class="platform-section"><h2>Ограничения сообщества</h2><p>Запрет публичности удаляет @адрес и не позволяет установить новый до снятия ограничения. Не блокирует существующих участников, личные приглашения и переписку. Отзыв приглашений отменяет действующие ссылки и ожидающие заявки; новые ссылки можно создать.</p><form class="platform-action" method="post" action="{% url 'administration:community_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Причина<input name="reason" maxlength="300" required></label>{% if target.platform_public_restricted %}<button name="action" value="restore_public">Разрешить публичность</button>{% else %}<button class="platform-danger" name="action" value="restrict_public">Запретить публичность</button>{% endif %}<button class="platform-danger" name="action" value="revoke_invites">Отозвать приглашения</button></form></section>
+      <section class="platform-section"><h2>Ограничения сообщества</h2><p>Запрет публичности удаляет @адрес и не позволяет установить новый до снятия ограничения. Не блокирует существующих участников, личные приглашения и переписку. Отзыв приглашений отменяет действующие ссылки и ожидающие заявки; новые ссылки можно создать.</p><form class="platform-action" method="post" action="{% url 'administration:community_action' target.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Причина (необязательно)<input name="reason" maxlength="300" autocomplete="off"></label>{% if target.platform_public_restricted %}<button name="action" value="restore_public">Разрешить публичность</button>{% else %}<button class="platform-danger" name="action" value="restrict_public">Запретить публичность</button>{% endif %}<button class="platform-danger" name="action" value="revoke_invites">Отозвать приглашения</button></form></section>
     {% elif screen == 'community_members' %}
       <header class="platform-heading"><div><a href="{% url 'administration:community_detail' target.pk %}">← {{ target.title|default:"Без названия" }}</a><h1>Участники</h1><p>{{ target.get_type_display }} · ID {{ target.pk }}</p></div></header>
       <form class="platform-filter" method="get"><input name="q" value="{{ q }}" placeholder="Поиск" aria-label="Поиск" maxlength="150"><button>Найти</button></form>
@@ -90,7 +120,7 @@
       <section class="platform-section"><h2>Обращение</h2><dl class="platform-details"><dt>Заявитель</dt><dd>{% if report.reporter %}@{{ report.reporter.username }}{% else %}Удалённый аккаунт{% endif %}</dd><dt>Дата</dt><dd>{{ report.created_at|date:"d.m.Y H:i" }}</dd><dt>Описание</dt><dd>{{ report.details|default:"Нет"|linebreaksbr }}</dd></dl>
       {% if report.kind == 'message' %}<h3>Сообщение, на которое пожаловались</h3>{% if evidence %}<p class="platform-evidence">{{ evidence.text|default:"Без текста"|linebreaksbr }}</p><p>Автор: @{{ evidence.sender.username }} · {{ evidence.created_at|date:"d.m.Y H:i" }}</p>{% if can_users %}<a href="{% url 'administration:user_detail' evidence.sender_id %}">Управление автором</a>{% endif %}<p>Вложения и другие сообщения чата здесь не раскрываются.</p>{% else %}<p>{% if report.status != 'open' %}После рассмотрения жалобы содержимое сообщения больше не отображается.{% else %}Сообщение удалено или недоступно.{% endif %}</p>{% endif %}
       {% elif report.kind == 'user' and can_users %}<a href="{% url 'administration:user_detail' report.target_id %}">Открыть аккаунт</a>{% elif report.kind == 'community' and can_communities %}<a href="{% url 'administration:community_detail' report.target_id %}">Открыть сообщество</a>{% endif %}</section>
-      {% if report.status == 'open' %}<section class="platform-section"><h2>Решение</h2><form class="platform-action" method="post" action="{% url 'administration:report_action' report.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Обоснование<input name="reason" maxlength="300" required></label><button name="action" value="resolved">Отметить решённой</button><button name="action" value="dismissed">Отклонить</button>{% if evidence %}<input type="hidden" name="revision" value="{{ evidence.sync_revision|stringformat:'d' }}"><button class="platform-danger" name="action" value="delete_message">Удалить сообщение и решить</button>{% endif %}</form></section>{% else %}<section class="platform-section"><h2>Решение</h2><p>{{ report.decision }}</p><p>{{ report.decided_by.username|default:"Удалённый аккаунт" }} · {{ report.decided_at|date:"d.m.Y H:i" }}</p></section>{% endif %}
+      {% if report.status == 'open' %}<section class="platform-section"><h2>Решение</h2><form class="platform-action" method="post" action="{% url 'administration:report_action' report.pk %}">{% csrf_token %}<input type="hidden" name="account_id" value="{{ request.user.pk }}"><label>Обоснование (необязательно)<input name="reason" maxlength="300" autocomplete="off"></label><button name="action" value="resolved">Отметить решённой</button><button name="action" value="dismissed">Отклонить</button>{% if evidence %}<input type="hidden" name="revision" value="{{ evidence.sync_revision|stringformat:'d' }}"><button class="platform-danger" name="action" value="delete_message">Удалить сообщение и решить</button>{% endif %}</form></section>{% else %}<section class="platform-section"><h2>Решение</h2><p>{{ report.decision }}</p><p>{{ report.decided_by.username|default:"Удалённый аккаунт" }} · {{ report.decided_at|date:"d.m.Y H:i" }}</p></section>{% endif %}
     {% elif screen == 'audit' %}
       <header class="platform-heading"><div><h1>Журнал действий</h1></div></header>
       <div class="platform-table-wrap"><table><thead><tr><th>Дата</th><th>Исполнитель</th><th>Действие</th><th>Объект</th><th>Причина</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.created_at|date:"d.m.Y H:i" }}</td><td>{{ row.actor_label }}</td><td>{{ row.action }}</td><td>{{ row.target_label }} (#{{ row.target_id }})</td><td>{{ row.reason }}</td></tr>{% empty %}<tr><td colspan="5">Действий пока нет.</td></tr>{% endfor %}</tbody></table></div>{% include 'administration/_pagination.html' %}

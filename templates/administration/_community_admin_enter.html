@@ -3,7 +3,7 @@
   <form class="platform-action" method="post" action="{% url 'messenger:community_admin_enter' community.pk %}">
     {% csrf_token %}
     <input type="hidden" name="account_id" value="{{ request.user.pk }}">
-    <label>Причина<input name="reason" maxlength="300" required></label>
+    <label>Причина (необязательно)<input name="reason" maxlength="300" autocomplete="off"></label>
     <button type="submit">Открыть</button>
   </form>
 </details>

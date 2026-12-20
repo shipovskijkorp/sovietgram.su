@@ -51,5 +51,18 @@ body[data-theme="dark"] .platform-metrics section strong.ops-error,body[data-the
 .platform-security-empty {margin:0;padding:12px;border:1px dashed var(--line,#d5c9b9);border-radius:8px}
 .platform-security-reset details {padding:10px 0;border-bottom:1px solid var(--line,#d5c9b9)}
 .platform-security-reset summary {cursor:pointer;font-size:14px;font-weight:650}
-.platform-security-reset form {align-items:start}
-.platform-security-reset form .errorlist {flex-basis:100%}
+.platform-security-reset form {align-items:end}
+.platform-security-reset form > .errorlist {flex-basis:100%}
+
+.platform-account-links {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.platform-account-links a {padding:6px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none}
+.platform-identity-editor,#account-actions {scroll-margin-top:16px}
+.platform-identity-editor .platform-action {display:grid;gap:12px}
+.platform-identity-fields {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.platform-identity-field {display:grid;grid-template-rows:auto minmax(2.6em,auto) auto auto 1fr;gap:6px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.platform-identity-field small {overflow-wrap:anywhere;opacity:.8}
+.platform-identity-footer {display:flex;flex-wrap:wrap;align-items:end;gap:9px}
+.platform-identity-footer label {max-width:480px}
+.platform-identity-footer .errorlist {flex-basis:100%}
+
+.platform-security-reset form > .platform-form-errors {flex-basis:100%}

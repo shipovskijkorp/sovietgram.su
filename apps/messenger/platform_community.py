@@ -79,8 +79,8 @@ def enter(request, chat_id):
     if request.POST.get("account_id") != str(user.pk):
         return JsonResponse({"ok": False, "error": "Аккаунт изменился."}, status=409)
     reason = " ".join(request.POST.get("reason", "").split())
-    if not reason or len(reason) > 300:
-        return JsonResponse({"ok": False, "error": "Укажите причину (до 300 символов)."}, status=400)
+    if len(reason) > 300:
+        return JsonResponse({"ok": False, "error": "Пояснение должно быть не длиннее 300 символов."}, status=400)
     if not 0 < chat_id <= 9223372036854775807:
         raise Http404
     chat = get_object_or_404(Chat, pk=chat_id, type__in=COLLECTIVE)
