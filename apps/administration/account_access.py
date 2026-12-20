@@ -24,8 +24,13 @@ from .permissions import check_locked_actor, panel_permission
 from .views import _user_panel, log, ordinary, post_reason, valid_id
 
 
+PASSWORD_MODES = ("temporary", "permanent")
+
+
 class ResetForm(forms.Form):
-    action = forms.ChoiceField(choices=(("email", "Ссылка на почту"), ("temporary", "Временный пароль")))
+    action = forms.ChoiceField(choices=(
+        ("email", "Ссылка на почту"), ("temporary", "Временный пароль"), ("permanent", "Постоянный пароль"),
+    ))
     reason = forms.CharField(label="Причина", max_length=300)
     actor_password = forms.CharField(
         label="Ваш текущий пароль", strip=False, max_length=4096,
@@ -36,14 +41,14 @@ class ResetForm(forms.Form):
         widget=forms.PasswordInput(attrs={"autocomplete": "one-time-code"}),
     )
     temporary_password = forms.CharField(
-        label="Временный пароль пользователя", required=False, strip=False, max_length=4096,
+        label="Новый пароль пользователя", required=False, strip=False, max_length=4096,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
 
     def clean(self):
         data = super().clean()
-        if data.get("action") == "temporary" and not data.get("temporary_password"):
-            self.add_error("temporary_password", "Введите временный пароль.")
+        if data.get("action") in PASSWORD_MODES and not data.get("temporary_password"):
+            self.add_error("temporary_password", "Введите новый пароль.")
         return data
 
 
@@ -57,10 +62,6 @@ def _active_target(target):
 
 def _can_send_reset(target):
     return bool(_active_target(target) and target.email_verified_at and target.email and target.has_usable_password())
-
-
-def _can_set_temporary(target):
-    return _active_target(target) and target.two_factor_enabled
 
 
 SECURITY_TABS = (
@@ -120,15 +121,15 @@ def account_security_context(request, target, *, form=None):
     if section == "logins":
         for row in current_page:
             row.device_summary = _device_summary(row.device)
+    mode = form.data.get("action") if form is not None else None
     return {
         "section": section,
         "tabs": SECURITY_TABS,
         "can_send_reset": _can_send_reset(target),
-        "can_set_temporary": _can_set_temporary(target),
-        "email_form": form if form is not None and form.data.get("action") != "temporary"
-                      else ResetForm(auto_id="id_email_%s"),
-        "temporary_form": form if form is not None and form.data.get("action") == "temporary"
-                           else ResetForm(auto_id="id_temporary_%s"),
+        "can_set_password": _active_target(target),
+        "email_form": form if form is not None and mode not in PASSWORD_MODES else ResetForm(auto_id="id_email_%s"),
+        "temporary_form": form if mode == "temporary" else ResetForm(auto_id="id_temporary_%s"),
+        "permanent_form": form if mode == "permanent" else ResetForm(auto_id="id_permanent_%s"),
         "events": current_page,
     }
 
@@ -151,9 +152,8 @@ def user_password_reset(request, pk):
     valid_id(pk)
     if post_reason(request) is None:
         return HttpResponseBadRequest("Укажите причину и проверьте активный аккаунт.")
-    form = ResetForm(request.POST, auto_id=(
-        "id_temporary_%s" if request.POST.get("action") == "temporary" else "id_email_%s"
-    ))
+    mode = request.POST.get("action")
+    form = ResetForm(request.POST, auto_id=f"id_{mode if mode in PASSWORD_MODES else 'email'}_%s")
     token = None
     with transaction.atomic():
         locked = {user.pk: user for user in User.objects.select_for_update()
@@ -166,8 +166,8 @@ def user_password_reset(request, pk):
             raise PermissionDenied
         if form.is_valid():
             action = form.cleaned_data["action"]
-            if action == "temporary" and not _can_set_temporary(target):
-                form.add_error(None, "Временный пароль доступен только для активного аккаунта с 2FA.")
+            if action in PASSWORD_MODES and not _active_target(target):
+                form.add_error(None, "Новый пароль можно задать только для активного аккаунта.")
             elif action == "email" and not _can_send_reset(target):
                 form.add_error(None, "У аккаунта нет доступной подтверждённой почты для восстановления.")
             elif _limited("staff-password-reset", actor.pk, 10):
@@ -175,12 +175,12 @@ def user_password_reset(request, pk):
             elif not actor.check_password(form.cleaned_data["actor_password"]):
                 form.add_error("actor_password", "Неверный пароль.")
             else:
-                if action == "temporary":
+                if action in PASSWORD_MODES:
                     password = form.cleaned_data["temporary_password"]
                     try:
                         validate_password(password, target)
                         if target.check_password(password):
-                            raise ValidationError("Временный пароль должен отличаться от текущего.")
+                            raise ValidationError("Новый пароль должен отличаться от текущего.")
                     except ValidationError as error:
                         form.add_error("temporary_password", error)
                 if not form.errors:
@@ -194,14 +194,17 @@ def user_password_reset(request, pk):
                         else:
                             form.add_error(None, "Подождите две минуты перед повторной отправкой.")
                     else:
+                        temporary = action == "temporary"
                         target.set_password(password)
-                        target.password_change_required = True
+                        target.password_change_required = temporary
                         target.security_version += 1
                         target.save(update_fields=["password", "password_change_required", "security_version"])
                         record_event(request, target, SecurityEvent.Kind.ADMIN_RESET, show_device=False)
-                        log(actor, "temporary_password_set", "user", target.pk, target.username,
+                        audit_action = "temporary_password_set" if temporary else "permanent_password_set"
+                        log(actor, audit_action, "user", target.pk, target.username,
                             form.cleaned_data["reason"])
-                        messages.success(request, "Временный пароль установлен. Прежние сеансы завершены.",
+                        message = "Временный пароль установлен." if temporary else "Постоянный пароль установлен."
+                        messages.success(request, f"{message} Прежние сеансы завершены.",
                                          extra_tags="account-security-notice")
                         return redirect(_security_url(request, pk, anchor="account-security-reset"))
 

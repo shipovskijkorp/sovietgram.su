@@ -21,18 +21,20 @@
   {% elif security.email_form.is_bound %}
     {{ security.email_form.non_field_errors }}
   {% endif %}
-  {% if security.can_set_temporary %}
+  {% if security.can_set_password %}
     <details {% if security.temporary_form.is_bound %}open{% endif %}>
       <summary>Установить временный пароль</summary>
-      <p>Прежние сеансы завершатся. Пользователь войдёт с временным паролем и 2FA, после чего установит свой пароль.</p>
+      <p>Прежние сеансы завершатся. После входа пользователь должен задать свой пароль. Если у него включена 2FA, она продолжит работать.</p>
       {% include 'administration/_password_reset_form.html' with form=security.temporary_form mode='temporary' button='Установить временный пароль' section=security.section %}
     </details>
-  {% elif security.temporary_form.is_bound %}
+    <details {% if security.permanent_form.is_bound %}open{% endif %}>
+      <summary>Установить постоянный пароль</summary>
+      <p>Прежние сеансы завершатся. Новый пароль будет действовать сразу, менять его при входе не потребуется. Настройки 2FA останутся прежними.</p>
+      {% include 'administration/_password_reset_form.html' with form=security.permanent_form mode='permanent' button='Установить постоянный пароль' section=security.section %}
+    </details>
+  {% else %}
     {{ security.temporary_form.non_field_errors }}
-  {% endif %}
-  {% if not security.can_send_reset and not security.can_set_temporary %}
-    <p>Сброс недоступен. Для ссылки нужен активный аккаунт с подтверждённой почтой, для временного пароля — включённая 2FA у пользователя.</p>
-  {% elif not security.can_set_temporary %}
-    <p>Временный пароль доступен только для аккаунтов с 2FA.</p>
+    {{ security.permanent_form.non_field_errors }}
+    <p>Сброс доступен только для активных аккаунтов.</p>
   {% endif %}
 </section>

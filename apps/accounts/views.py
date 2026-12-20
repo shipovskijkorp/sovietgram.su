@@ -297,8 +297,6 @@ class SovietgramPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
                 form.add_error("old_password", "Неверный пароль.")
             elif user.password_change_required and user.check_password(form.cleaned_data["new_password1"]):
                 form.add_error("new_password1", "Новый пароль должен отличаться от временного.")
-            elif user.password_change_required and not user.two_factor_enabled:
-                form.add_error(None, "Для смены временного пароля используйте восстановление по почте.")
             elif not verify_factor_locked(user, form.cleaned_data.get("otp")):
                 form.add_error("otp", "Нужен действительный код двухфакторной защиты.")
             else:

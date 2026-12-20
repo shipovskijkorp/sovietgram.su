@@ -181,17 +181,81 @@ class AccountAccessTests(TestCase):
         }).status_code, 400)
         self.assertTrue(SecurityEvent.objects.filter(user=self.target, kind="password_reset").exists())
 
-    def test_cannot_send_to_unverified_or_install_admin_known_password_without_target_factor(self):
+    def test_legacy_account_without_verified_mail_or_factor_can_use_temporary_password(self):
         self.target.email_verified_at = None
         self.target.save(update_fields=["email_verified_at"])
+        panel = self.staff.get(self.history())
+        self.assertNotContains(panel, "Отправить ссылку на почту")
+        self.assertContains(panel, "Установить временный пароль")
+        self.assertContains(panel, "Установить постоянный пароль")
         self.assertEqual(self.reset().status_code, 400)
-        response = self.reset(action="temporary", temporary_password=self.temporary)
-        self.assertEqual(response.status_code, 400)
-        self.assertNotContains(response, self.temporary, status_code=400)
         self.assertEqual(len(mail.outbox), 0)
         self.assertFalse(PlatformAudit.objects.filter(target_id=self.target.pk).exists())
+        response = self.reset(action="temporary", temporary_password=self.temporary)
+        self.assertRedirects(response, self.history() + "#account-security-reset")
+        self.assertNotContains(self.staff.get(response.url), self.temporary)
+        guest = Client()
+        change = reverse("accounts:password_change")
+        guest.post(reverse("accounts:login"), {"username": self.target.username, "password": self.temporary})
+        self.assertIn(SESSION_KEY, guest.session)
+        self.assertRedirects(guest.get(reverse("messenger:home")), change)
+        self.assertNotContains(guest.get(change), "Введите временный пароль и новый код")
+        self.assertEqual(guest.post(change, {
+            "account_id": self.target.pk, "old_password": self.temporary,
+            "new_password1": self.replacement, "new_password2": self.replacement,
+        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest").status_code, 200)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.check_password(self.replacement))
+        self.assertFalse(self.target.password_change_required)
+        self.assertFalse(self.target.two_factor_enabled)
+        self.assertIsNone(self.target.email_verified_at)
+        self.assertEqual(guest.get(reverse("messenger:home")).status_code, 200)
+
+    def test_permanent_password_requires_staff_factor_and_preserves_user_factor(self):
+        codes = self.with_codes(self.target)
+        User.objects.filter(pk=self.target.pk).update(password_change_required=True)
+        prior_session = Client()
+        prior_session.force_login(self.target)
+        rejected = self.reset(action="permanent", temporary_password=self.replacement, otp="invalid")
+        self.assertContains(rejected, "Введите действительный новый код 2FA.", status_code=400)
+        self.assertNotContains(rejected, self.replacement, status_code=400)
         self.target.refresh_from_db()
         self.assertTrue(self.target.check_password(self.password))
+        self.assertFalse(PlatformAudit.objects.filter(action="permanent_password_set").exists())
+
+        updated = self.reset(action="permanent", temporary_password=self.replacement)
+        self.assertRedirects(updated, self.history() + "#account-security-reset", fetch_redirect_response=False)
+        self.assertContains(self.staff.get(updated.url), "Постоянный пароль установлен.")
+        self.assertEqual(urlsplit(prior_session.get(reverse("messenger:home")).url).path, reverse("accounts:login"))
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.password_change_required)
+        self.assertTrue(self.target.two_factor_enabled)
+        self.assertTrue(self.target.check_password(self.replacement))
+        audit = PlatformAudit.objects.get(action="permanent_password_set")
+        self.assertNotIn(self.replacement, str(vars(audit)))
+        self.assertNotIn(self.target.password, str(vars(audit)))
+        self.assertEqual(self.target.security_events.filter(kind=SecurityEvent.Kind.ADMIN_RESET).count(), 1)
+
+        guest = Client()
+        self.assertRedirects(guest.post(reverse("accounts:login"), {
+            "username": self.target.username, "password": self.replacement,
+        }), reverse("accounts:login_factor"))
+        self.assertNotIn(SESSION_KEY, guest.session)
+        guest.post(reverse("accounts:login_factor"), {"otp": codes[0]})
+        self.assertEqual(guest.get(reverse("messenger:home")).status_code, 200)
+
+    def test_manual_password_modes_cannot_reset_an_inactive_or_staff_account(self):
+        for flags, status in (
+            ({"is_active": False}, 400), ({"is_active": True, "platform_suspended_at": timezone.now()}, 400),
+            ({"platform_suspended_at": None, "platform_role": "moderator"}, 403),
+        ):
+            User.objects.filter(pk=self.target.pk).update(**flags)
+            for mode in ("temporary", "permanent"):
+                with self.subTest(flags=flags, mode=mode):
+                    self.assertEqual(self.reset(action=mode, temporary_password=self.replacement).status_code, status)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.check_password(self.password))
+        self.assertFalse(PlatformAudit.objects.filter(target_id=self.target.pk).exists())
 
     def test_temporary_password_revokes_sessions_and_blocks_app_until_changed_by_user_with_2fa(self):
         owner_codes = self.with_codes(self.target)
