@@ -1,0 +1,96 @@
+<header class="platform-heading report-heading">
+  <div>
+    <a href="{{ queue_url }}#report-results">← К очереди жалоб</a>
+    <h1>Жалоба #{{ report.pk }}</h1>
+    <p>{{ report.get_kind_display }} · {{ report.target_label }}</p>
+  </div>
+  <span class="platform-status report-status-{{ report.status }}">{{ report.get_status_display }}</span>
+</header>
+{% if previous_report or next_report %}<nav class="report-neighbors" aria-label="Навигация по текущей очереди">
+  {% if previous_report %}<a href="{{ previous_report }}">← Предыдущая</a>{% endif %}
+  {% if next_report %}<a href="{{ next_report }}">Следующая →</a>{% endif %}
+</nav>{% endif %}
+
+<div class="report-detail-grid">
+  <div class="report-detail-main">
+    <section class="platform-section">
+      <h2>Обращение</h2>
+      <dl class="platform-details">
+        <dt>Причина</dt><dd>{{ report.get_reason_display }}</dd>
+        <dt>Заявитель</dt><dd>{% if report.reporter %}{% if can_users %}<a href="{% url 'administration:user_detail' report.reporter_id %}">@{{ report.reporter.username }}</a>{% else %}@{{ report.reporter.username }}{% endif %}{% else %}Удалённый аккаунт{% endif %}</dd>
+        <dt>Получена</dt><dd><time datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"d.m.Y H:i" }}</time></dd>
+        <dt>Комментарий</dt><dd>{{ report.details|default:"Без комментария"|linebreaksbr }}</dd>
+      </dl>
+      {% if related_count %}<p class="report-related"><a href="{{ related_url }}">Жалобы на тот же объект (ещё {{ related_count }})</a></p>{% endif %}
+    </section>
+    <section class="platform-section">
+      <h2>Объект жалобы</h2>
+      {% if report.kind == 'message' %}
+        {% if evidence %}
+          <p>Автор: {% if can_users %}<a href="{% url 'administration:user_detail' evidence.sender_id %}">@{{ evidence.sender.username }}</a>{% else %}@{{ evidence.sender.username }}{% endif %} · <time datetime="{{ evidence.created_at|date:'c' }}">{{ evidence.created_at|date:"d.m.Y H:i" }}</time></p>
+          <blockquote class="platform-evidence">{{ evidence.text|default:"Без текста"|linebreaksbr }}</blockquote>
+          <p class="report-muted">Показано только то сообщение, на которое пожаловались. Вложения и переписка не раскрываются.</p>
+        {% elif report.status != 'open' %}
+          <p>После рассмотрения жалобы содержимое сообщения больше не отображается.</p>
+        {% else %}
+          <p>Сообщение удалено или уже недоступно.</p>
+        {% endif %}
+      {% elif report.kind == 'user' %}
+        <p>{{ report.target_label }}</p>
+        {% if can_users %}<a href="{% url 'administration:user_detail' report.target_id %}">Открыть карточку аккаунта</a>{% endif %}
+      {% elif report.kind == 'community' %}
+        <p>{{ report.target_label }}</p>
+        {% if can_communities %}<a href="{% url 'administration:community_detail' report.target_id %}">Открыть карточку сообщества</a>{% endif %}
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="report-detail-actions" aria-label="Решение по жалобе">
+    <section class="platform-section">
+      <h2>Решение</h2>
+      {% if report.status == 'open' %}
+        <form class="report-decision" method="post" action="{{ report_action_url }}">
+          {% csrf_token %}
+          <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+          <label>Действие
+            <select name="action" required>
+              <option value="" selected disabled>Выберите действие</option>
+              <option value="resolved">Отметить решённой</option>
+              <option value="dismissed">Отклонить жалобу</option>
+            </select>
+          </label>
+          <label>Обоснование <small>(необязательно)</small>
+            <textarea name="reason" maxlength="300" rows="3"></textarea>
+          </label>
+          <div class="report-decision-buttons">
+            <button type="submit" class="report-primary">Сохранить</button>
+            {% if next_report %}<button type="submit" name="after" value="next">Сохранить и открыть следующую</button>{% endif %}
+          </div>
+        </form>
+        {% if evidence %}
+          <details class="report-delete">
+            <summary>Удалить сообщение</summary>
+            <p>Сообщение исчезнет для участников чата, а жалоба будет отмечена решённой.</p>
+            <form class="report-decision" method="post" action="{{ report_action_url }}">
+              {% csrf_token %}
+              <input type="hidden" name="account_id" value="{{ request.user.pk }}">
+              <input type="hidden" name="action" value="delete_message">
+              <input type="hidden" name="revision" value="{{ evidence.sync_revision|stringformat:'d' }}">
+              <label>Обоснование <small>(необязательно)</small>
+                <textarea name="reason" maxlength="300" rows="2"></textarea>
+              </label>
+              <button type="submit" class="report-danger">Удалить и закрыть жалобу</button>
+            </form>
+          </details>
+        {% endif %}
+      {% else %}
+        <dl class="platform-details report-decision-summary">
+          <dt>Статус</dt><dd>{{ report.get_status_display }}</dd>
+          <dt>Рассмотрел</dt><dd>{% if report.decided_by %}@{{ report.decided_by.username }}{% else %}Удалённый аккаунт{% endif %}</dd>
+          <dt>Дата</dt><dd>{{ report.decided_at|date:"d.m.Y H:i"|default:"—" }}</dd>
+          <dt>Обоснование</dt><dd>{{ report.decision|default:"Не указано"|linebreaksbr }}</dd>
+        </dl>
+      {% endif %}
+    </section>
+  </aside>
+</div>

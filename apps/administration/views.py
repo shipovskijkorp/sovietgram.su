@@ -431,16 +431,26 @@ def my_reports(request):
 @panel_permission("reports")
 @require_GET
 def reports(request):
-    status = request.GET.get("status", "open")
-    rows = PlatformReport.objects.select_related("reporter", "decided_by").order_by("-pk")
-    if status in PlatformReport.Status.values:
-        rows = rows.filter(status=status)
-    return panel(request, "reports", rows=page(request, rows), status=status)
+    from .report_queue import ORDERS, ReportQueue
+
+    queue = ReportQueue(request.GET)
+    rows = page(request, queue.rows().select_related("reporter", "decided_by"))
+    queue.page = rows.number
+    for report in rows:
+        report.queue_url = queue.report_url(report.pk)
+    return panel(
+        request, "reports", rows=rows, queue=queue, report_tabs=queue.tabs(),
+        kinds=PlatformReport.Kind.choices, reasons=PlatformReport.Reason.choices, orders=ORDERS,
+        previous_page=queue.url(page=rows.previous_page_number()) if rows.has_previous() else None,
+        next_page=queue.url(page=rows.next_page_number()) if rows.has_next() else None,
+    )
 
 
 @panel_permission("reports")
 @require_GET
 def report_detail(request, pk):
+    from .report_queue import ReportQueue
+
     valid_id(pk)
     report = get_object_or_404(PlatformReport.objects.select_related("reporter", "decided_by"), pk=pk)
     evidence = None
@@ -448,7 +458,19 @@ def report_detail(request, pk):
         evidence = Message.objects.filter(pk=report.target_id, is_deleted=False).filter(
             Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
         ).select_related("sender").first()
-    return panel(request, "report", report=report, evidence=evidence)
+
+    queue = ReportQueue(request.GET)
+    previous_pk, next_pk = queue.neighbors(report)
+    related = PlatformReport.objects.filter(kind=report.kind, target_id=report.target_id).exclude(pk=pk)
+    related_count = related.count()
+    related_queue = ReportQueue({"status": "all", "kind": report.kind, "target": str(report.target_id)})
+    return panel(
+        request, "report", report=report, evidence=evidence, related_count=related_count,
+        related_url=related_queue.url(), queue_url=queue.url(page=queue.page),
+        report_action_url=queue.action_url(pk),
+        previous_report=queue.report_url(previous_pk) if previous_pk else None,
+        next_report=queue.report_url(next_pk) if next_pk else None,
+    )
 
 
 @panel_permission("reports")
@@ -490,7 +512,13 @@ def report_action(request, pk):
     report.save(update_fields=["status", "decided_at", "decided_by", "decision"])
     log(actor, "report_" + report.status, "report", report.pk, report.target_label, reason)
     messages.success(request, "Жалоба рассмотрена.")
-    return redirect("administration:report_detail", pk=pk)
+    from .report_queue import ReportQueue
+
+    queue = ReportQueue(request.GET)
+    if request.POST.get("after") == "next":
+        _, next_pk = queue.neighbors(report)
+        return redirect(queue.report_url(next_pk) if next_pk else queue.url(page=queue.page))
+    return redirect(queue.report_url(pk))
 
 
 @panel_permission("audit")

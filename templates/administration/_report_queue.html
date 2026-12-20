@@ -1,0 +1,73 @@
+<header class="platform-heading report-heading">
+  <div><h1>Жалобы</h1></div>
+</header>
+
+<nav class="platform-security-tabs report-tabs" aria-label="Статус жалобы">
+  {% for tab in report_tabs %}
+    <a href="{{ tab.url }}"{% if queue.status == tab.value %} aria-current="page"{% endif %}>
+      {{ tab.label }} <span class="report-tab-count">{{ tab.count }}</span>
+    </a>
+  {% endfor %}
+</nav>
+
+<form class="platform-section report-filters" method="get" aria-label="Фильтры жалоб">
+  <input type="hidden" name="status" value="{{ queue.status }}">
+  {% if queue.target %}<input type="hidden" name="target" value="{{ queue.target|stringformat:'d' }}">{% endif %}
+  <label class="report-filter-search">Поиск
+    <input type="search" name="q" value="{{ queue.q }}" placeholder="№ жалобы, @ID или название" maxlength="150">
+  </label>
+  <label>Объект
+    <select name="kind"><option value="">Все типы</option>
+      {% for value, label in kinds %}<option value="{{ value }}"{% if queue.kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Причина жалобы
+    <select name="reason"><option value="">Все причины</option>
+      {% for value, label in reasons %}<option value="{{ value }}"{% if queue.reason == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Порядок
+    <select name="order">
+      {% for value, label in orders %}<option value="{{ value }}"{% if queue.order == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="report-filter-actions">
+    <button class="report-primary" type="submit">Применить</button>
+    <a href="{% url 'administration:reports' %}?status={{ queue.status }}">Сбросить</a>
+  </div>
+</form>
+
+<div class="report-results" id="report-results">
+  <p class="report-queue-summary">Найдено: {{ rows.paginator.count }}{% if queue.target %} · объект #{{ queue.target }}{% endif %}</p>
+  {% if rows.object_list %}
+    <ul class="report-list">
+      {% for row in rows %}
+        <li class="platform-section report-row">
+          <div class="report-row-main">
+            <p class="report-row-caption">#{{ row.pk }} · {{ row.get_kind_display }}</p>
+            <h2><a href="{{ row.queue_url }}">{{ row.target_label }}</a></h2>
+            <p>{{ row.get_reason_display }}{% if row.details %} · {{ row.details|truncatechars:145 }}{% endif %}</p>
+          </div>
+          <div class="report-row-meta">
+            <span class="platform-status report-status-{{ row.status }}">{{ row.get_status_display }}</span>
+            <p>{% if row.reporter %}@{{ row.reporter.username }}{% else %}Заявитель удалён{% endif %}</p>
+            <time datetime="{{ row.created_at|date:'c' }}">{{ row.created_at|date:"d.m.Y H:i" }}</time>
+          </div>
+          <a class="report-row-open" href="{{ row.queue_url }}" aria-label="Открыть жалобу #{{ row.pk }}">Открыть <span aria-hidden="true">→</span></a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <section class="platform-section report-empty">
+      <h2>Жалоб не найдено</h2>
+      <p>{% if queue.q or queue.kind or queue.reason or queue.target %}Попробуйте изменить фильтры или сбросить их.{% else %}В этом разделе пока пусто.{% endif %}</p>
+    </section>
+  {% endif %}
+</div>
+{% if rows.paginator.num_pages > 1 %}
+<nav class="platform-pagination" aria-label="Страницы жалоб">
+  {% if previous_page %}<a href="{{ previous_page }}#report-results">← Назад</a>{% endif %}
+  <span>Страница {{ rows.number }} из {{ rows.paginator.num_pages }}</span>
+  {% if next_page %}<a href="{{ next_page }}#report-results">Далее →</a>{% endif %}
+</nav>
+{% endif %}
