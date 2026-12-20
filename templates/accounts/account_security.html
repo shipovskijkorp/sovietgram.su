@@ -19,7 +19,13 @@
       <h1>{{ heading }}</h1>
       <p>{{ description }}</p>
     </div>
-    {% if submit %}
+    {% if resend_id %}
+      <form method="post" class="auth-form">
+        {% csrf_token %}
+        <input type="hidden" name="resend_id" value="{{ resend_id }}">
+        <button type="submit" class="primary-button">Отправить письмо ещё раз</button>
+      </form>
+    {% elif submit %}
       <form method="post" class="auth-form">
         {% csrf_token %}
         {% if form.non_field_errors %}

@@ -2,6 +2,7 @@
 import hashlib
 import re
 from datetime import timedelta
+from smtplib import SMTPRecipientsRefused
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -96,8 +97,60 @@ class AccountSecurityTests(TestCase):
         for email in ("absent@example.net", "legacy@example.net", "inactive@example.net"):
             with self.subTest(email=email):
                 self.assertRedirects(self.request_reset(email), sent)
+                response = self.client.get(sent)
+                self.assertContains(response, "Отправить письмо ещё раз")
+                self.assertNotContains(response, email)
+                self.assertRedirects(self.client.post(sent, {"resend_id": response.context["resend_id"]}), sent)
         self.assertEqual(len(mail.outbox), 0)
         self.assertRedirects(self.request_reset(), sent)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_sent_screen_resends_without_email_and_uses_same_cooldown(self):
+        sent = reverse("accounts:password_reset_sent")
+        self.request_reset()
+        response = self.client.get(sent)
+        self.assertContains(response, "Отправить письмо ещё раз")
+        self.assertNotContains(response, self.user.email)
+        self.assertIn("no-store", response["Cache-Control"])
+        data = {"resend_id": response.context["resend_id"], "email": "unused@example.net"}
+        self.assertRedirects(self.client.post(sent, data), sent)
+        self.assertEqual(len(mail.outbox), 1)
+        AccountSecurityRequest.objects.filter(user=self.user, purpose=RESET).update(
+            issued_at=timezone.now() - timedelta(minutes=3),
+        )
+        self.assertRedirects(self.client.post(sent, data), sent)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[-1].to, [self.user.email])
+        self.assertContains(self.client.get(self.link()), "Установите новый пароль")
+
+    def test_resend_is_bound_to_session_and_latest_form(self):
+        start = reverse("accounts:password_reset")
+        sent = reverse("accounts:password_reset_sent")
+        self.request_reset()
+        old_id = self.client.get(sent).context["resend_id"]
+        fresh = Client()
+        self.assertNotContains(fresh.get(sent), "Отправить письмо ещё раз")
+        self.assertRedirects(fresh.post(sent, {"resend_id": old_id}), start)
+        self.request_reset(email="another@example.net")
+        self.assertRedirects(self.client.post(sent, {"resend_id": old_id}), start)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_resend_expires_and_requires_csrf(self):
+        from .account_security import RESET_RESEND_SESSION
+
+        start = reverse("accounts:password_reset")
+        sent = reverse("accounts:password_reset_sent")
+        client = Client(enforce_csrf_checks=True)
+        client.get(start)
+        csrf = client.cookies["csrftoken"].value
+        client.post(start, {"email": self.user.email, "csrfmiddlewaretoken": csrf})
+        resend_id = client.get(sent).context["resend_id"]
+        self.assertEqual(client.post(sent, {"resend_id": resend_id}).status_code, 403)
+        session = client.session
+        session[RESET_RESEND_SESSION]["expires_at"] = 0
+        session.save()
+        self.assertRedirects(client.post(sent, {"resend_id": resend_id, "csrfmiddlewaretoken": csrf}), start)
+        self.assertNotContains(client.get(sent), "Отправить письмо ещё раз")
         self.assertEqual(len(mail.outbox), 1)
 
     def test_reset_cooldown_expiry_and_resend(self):
@@ -244,6 +297,22 @@ class AccountSecurityTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, "ivan@example.com")
         self.assertTrue(self.user.check_password(self.password))
+
+    def test_smtp_failure_is_logged_without_recipient_and_can_be_retried(self):
+        sent = reverse("accounts:password_reset_sent")
+        error = SMTPRecipientsRefused({self.user.email: (550, b"private relay reply")})
+        with patch("apps.accounts.account_security.send_mail", side_effect=error):
+            with self.assertLogs("apps.accounts.account_security", level="WARNING") as logs:
+                self.assertRedirects(self.request_reset(), sent)
+        self.assertIn("error=SMTPRecipientsRefused, smtp_code=550", logs.output[0])
+        self.assertNotIn(self.user.email, logs.output[0])
+        self.assertNotIn("private relay reply", logs.output[0])
+        AccountSecurityRequest.objects.filter(user=self.user, purpose=RESET).update(
+            issued_at=timezone.now() - timedelta(minutes=3),
+        )
+        resend_id = self.client.get(sent).context["resend_id"]
+        self.assertRedirects(self.client.post(sent, {"resend_id": resend_id}), sent)
+        self.assertEqual(len(mail.outbox), 1)
 
     @override_settings(SOVIETGRAM_REQUIRE_EMAIL_VERIFICATION=False)
     def test_profile_cannot_bypass_verified_email_change_even_when_signup_verification_disabled(self):

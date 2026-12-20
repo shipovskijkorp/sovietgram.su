@@ -10,6 +10,7 @@ import re
 import secrets
 from datetime import timedelta
 from ipaddress import ip_address
+from smtplib import SMTPRecipientsRefused, SMTPResponseException
 
 from django import forms
 from django.conf import settings
@@ -45,6 +46,7 @@ CHANGE = AccountSecurityRequest.Purpose.EMAIL_CHANGE
 COOLDOWN = timedelta(seconds=120)
 LIFETIME = {RESET: timedelta(hours=1), CHANGE: timedelta(hours=24)}
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}\Z")
+RESET_RESEND_SESSION = "sovietgram_password_reset_resend"
 
 
 class RecoveryForm(forms.Form):
@@ -175,9 +177,15 @@ def _send(request, user, purpose, email, token):
         if count != 1:
             raise RuntimeError("SMTP backend did not accept the message")
         return True
-    except Exception:
-        # Do not log bearer tokens, passwords or recipient addresses.
-        logger.warning("Failed to send account security mail (purpose=%s)", purpose)
+    except Exception as exc:
+        # SMTP replies may include recipient addresses; log only the code.
+        code = exc.smtp_code if isinstance(exc, SMTPResponseException) else None
+        if isinstance(exc, SMTPRecipientsRefused):
+            code = next((reply[0] for reply in exc.recipients.values()), None)
+        logger.warning(
+            "Failed to send account security mail (purpose=%s, error=%s, smtp_code=%s)",
+            purpose, type(exc).__name__, code if isinstance(code, int) else "-",
+        )
         AccountSecurityRequest.objects.filter(
             user=user, purpose=purpose, token_digest=_digest(token),
         ).update(token_digest=None)
@@ -230,36 +238,49 @@ def _consume(pending):
 
 
 def _page(request, *, title, heading, description, form=None, submit="", back=None,
-          back_label="Вернуться", status=200, email_settings=False):
+          back_label="Вернуться", status=200, email_settings=False, resend_id=None):
     if back is None:
         back = reverse("messenger:home") if request.user.is_authenticated else reverse("accounts:login")
     response = render(request, "accounts/account_security.html", {
         "title": title, "heading": heading, "description": description,
         "form": form, "submit": submit, "back_url": back, "back_label": back_label,
         "email_settings": email_settings,
+        "resend_id": resend_id,
     }, status=status)
     # Preserve HTTPS CSRF fallback without leaking token URLs off-site.
     response["Referrer-Policy"] = "same-origin"
     return response
 
 
+def _request_reset_for_email(request, email):
+    if _limited("reset-ip", _client_key(request), 20):
+        return
+    with transaction.atomic():
+        user = User.objects.select_for_update().filter(
+            email__iexact=email, is_active=True, email_verified_at__isnull=False,
+        ).first()
+        token = reserve_password_reset(user) if user else None
+    if token:
+        send_password_reset(request, user, token)
+
+
 @never_cache
 @ensure_csrf_cookie
+@sensitive_post_parameters("email")
 @require_http_methods(["GET", "POST"])
 def password_reset_request(request):
     form = RecoveryForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        if not _limited("reset-ip", _client_key(request), 20):
-            email = form.cleaned_data["email"].strip()
-            token = None
-            with transaction.atomic():
-                user = User.objects.select_for_update().filter(
-                    email__iexact=email, is_active=True, email_verified_at__isnull=False,
-                ).first()
-                if user:
-                    token = reserve_password_reset(user)
-            if token:
-                send_password_reset(request, user, token)
+        email = form.cleaned_data["email"]
+        # Save the submitted address regardless of eligibility. Never put it in
+        # the URL or in the resend form, and don't let a stale tab resend a
+        # different address from a newer request.
+        request.session[RESET_RESEND_SESSION] = {
+            "id": secrets.token_urlsafe(16),
+            "email": email,
+            "expires_at": (timezone.now() + LIFETIME[RESET]).timestamp(),
+        }
+        _request_reset_for_email(request, email)
         # Identical redirect and response for unknown, inactive, unverified,
         # throttled, and SMTP-failed accounts.
         return redirect("accounts:password_reset_sent")
@@ -269,13 +290,25 @@ def password_reset_request(request):
 
 
 @never_cache
-@require_GET
+@ensure_csrf_cookie
+@sensitive_post_parameters("resend_id")
+@require_http_methods(["GET", "POST"])
 def password_reset_sent(request):
+    resend = request.session.get(RESET_RESEND_SESSION)
+    if resend and resend["expires_at"] <= timezone.now().timestamp():
+        del request.session[RESET_RESEND_SESSION]
+        resend = None
+    if request.method == "POST":
+        if not resend or not constant_time_compare(request.POST.get("resend_id", ""), resend["id"]):
+            return redirect("accounts:password_reset")
+        _request_reset_for_email(request, resend["email"])
+        return redirect("accounts:password_reset_sent")
     return _page(request, title="Восстановление пароля", heading="Проверьте почту",
-                 description="Если адрес подтверждён и связан с активным аккаунтом, "
-                 "мы отправили ссылку для восстановления. Проверьте папку «Спам». "
-                 "Повторный запрос возможен через две минуты.",
-                 back=reverse("accounts:password_reset"), back_label="Запросить снова")
+                 description="Ссылка на сброс может прийти только на подтверждённую почту активного аккаунта. "
+                 "Проверьте папку «Спам». Если письма нет, попробуйте отправить его снова через две минуты.",
+                 resend_id=resend["id"] if resend else None,
+                 back=reverse("accounts:password_reset"),
+                 back_label="Указать другой адрес" if resend else "Указать адрес почты")
 
 
 @never_cache
